@@ -116,7 +116,8 @@ public class PageTextWriter {
         label = org.sejda.core.support.util.StringUtils.shapeArabicIf(label);
 
         List<TextWithFont> resolvedStringsToFonts = FontUtils.resolveFonts(label, font, document);
-        int offset = 0;
+        // not rounded down to whole points: what each fragment lost added up along the line
+        double offset = 0;
 
         PDRectangle pageSize = page.getMediaBox().rotate(page.getRotation());
 
@@ -163,7 +164,7 @@ public class PageTextWriter {
                     }
                     
                     for(String textFragment: FontUtils.resolveTextFragments(resolvedLabel, resolvedFont)) {
-                        Point2D resolvedPosition = new Point((int) position.getX() + offset, (int) position.getY());
+                        Point2D resolvedPosition = new Point2D.Double(position.getX() + offset, position.getY());
 
                         contentStream.setFont(resolvedFont, (float) resolvedFontSize);
 
@@ -228,7 +229,7 @@ public class PageTextWriter {
         String label = StringUtils.normalizeWhitespace(rawLabel);
 
         List<TextWithFont> resolvedStringsToFonts = FontUtils.resolveFonts(label, font, document);
-        int offset = 0;
+        double offset = 0;
         for (TextWithFont stringAndFont : resolvedStringsToFonts) {
             try {
                 PDFont resolvedFont = stringAndFont.getFont();
@@ -244,7 +245,7 @@ public class PageTextWriter {
             }
         }
 
-        return offset;
+        return (int) offset;
     }
 
     private Point2D findPositionInRotatedPage(int rotation, PDRectangle pageSize, Point2D position) {
