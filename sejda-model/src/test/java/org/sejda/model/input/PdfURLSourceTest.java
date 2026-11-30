@@ -20,11 +20,20 @@
 package org.sejda.model.input;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.sejda.io.SeekableSource;
 import org.sejda.model.exception.TaskIOException;
 
+import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -61,5 +70,20 @@ public class PdfURLSourceTest {
         PdfURLSource instance = PdfURLSource.newInstanceNoPassword(url, "dsadsada");
         instance.open(opener);
         verify(opener).open(instance);
+    }
+
+    @Test
+    public void seekableSourceIsNotCreatedOutsideTempDir(@TempDir Path temp) throws IOException {
+        Path input = Files.write(temp.resolve("input.pdf"), new byte[] { -1 });
+        Path outside = temp.resolve("planted.pdf").toAbsolutePath();
+        // an absolute path and one that climbs up to the root and back down to a file outside of the temp dir
+        for (String name : List.of(outside.toString(), "../".repeat(64) + outside.getRoot().relativize(outside))) {
+            var instance = PdfURLSource.newInstanceNoPassword(input.toUri().toURL(), name);
+            try (SeekableSource source = instance.getSeekableSource()) {
+                assertFalse(Files.exists(outside));
+                assertEquals("planted.pdf", Paths.get(source.id()).getFileName().toString());
+            }
+            assertEquals(name, instance.getName());
+        }
     }
 }

@@ -19,10 +19,19 @@
 package org.sejda.model.input;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.sejda.io.SeekableSource;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -50,5 +59,19 @@ public class StreamSourceTest {
         assertNotNull(instance);
         assertEquals("Chuck", instance.getName());
         assertEquals(stream, instance.getSource());
+    }
+
+    @Test
+    public void seekableSourceIsNotCreatedOutsideTempDir(@TempDir Path temp) throws IOException {
+        Path outside = temp.resolve("planted.pdf").toAbsolutePath();
+        // an absolute path and one that climbs up to the root and back down to a file outside of the temp dir
+        for (String name : List.of(outside.toString(), "../".repeat(64) + outside.getRoot().relativize(outside))) {
+            var instance = StreamSource.newInstance(new ByteArrayInputStream(new byte[] { -1 }), name);
+            try (SeekableSource source = instance.getSeekableSource()) {
+                assertFalse(Files.exists(outside));
+                assertEquals("planted.pdf", Paths.get(source.id()).getFileName().toString());
+            }
+            assertEquals(name, instance.getName());
+        }
     }
 }

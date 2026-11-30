@@ -29,6 +29,7 @@ import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.sejda.io.SeekableSource;
 import org.sejda.io.SeekableSources;
 import org.sejda.model.exception.TaskIOException;
+import org.sejda.model.util.IOUtils;
 
 /**
  * {@link AbstractPdfSource} from a {@link URL}
@@ -58,8 +59,9 @@ public final class PdfURLSource extends AbstractPdfSource<URL> {
 
     @Override
     public SeekableSource initializeSeekableSource() throws IOException {
+        // the name is used as a filename hint, make sure it cannot be used to create the temp file somewhere else
         return SeekableSources.onTempFileSeekableSourceFrom(
-                getEncryptionAtRestPolicy().decrypt(url.openStream()), getName());
+                getEncryptionAtRestPolicy().decrypt(url.openStream()), IOUtils.lastPathElement(getName()));
     }
 
     @Override

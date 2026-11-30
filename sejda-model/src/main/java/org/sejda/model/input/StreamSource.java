@@ -26,6 +26,7 @@ import jakarta.validation.constraints.NotNull;
 import org.sejda.io.SeekableSource;
 import org.sejda.io.SeekableSources;
 import org.sejda.model.exception.TaskIOException;
+import org.sejda.model.util.IOUtils;
 
 /**
  * A {@link InputStream} source
@@ -54,7 +55,9 @@ public class StreamSource extends AbstractSource<InputStream> {
 
     @Override
     public SeekableSource initializeSeekableSource() throws IOException {
-        return SeekableSources.onTempFileSeekableSourceFrom(getEncryptionAtRestPolicy().decrypt(stream), getName());
+        // the name is used as a filename hint, make sure it cannot be used to create the temp file somewhere else
+        return SeekableSources.onTempFileSeekableSourceFrom(getEncryptionAtRestPolicy().decrypt(stream),
+                IOUtils.lastPathElement(getName()));
     }
 
     public static StreamSource newInstance(InputStream stream, String name) {

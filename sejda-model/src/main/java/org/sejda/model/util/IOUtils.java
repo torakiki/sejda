@@ -24,6 +24,7 @@ import static org.apache.commons.io.FilenameUtils.getBaseName;
 import static org.apache.commons.io.FilenameUtils.getExtension;
 import static org.apache.commons.lang3.StringUtils.defaultIfBlank;
 import static org.apache.commons.lang3.StringUtils.defaultString;
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.SystemUtils.IS_OS_MAC;
 import static org.apache.commons.lang3.SystemUtils.IS_OS_WINDOWS;
 import static org.apache.commons.lang3.SystemUtils.JAVA_IO_TMPDIR;
@@ -118,10 +119,19 @@ public final class IOUtils {
         }
     }
 
+    /**
+     * @param filename name of the temporary file. Only its last path element is used (ex. "../../some/file.pdf" creates a temporary file named "file.pdf").
+     * @return a temporary file with the given name, created inside a temporary folder of its own
+     * @throws TaskIOException
+     */
     public static File createTemporaryBufferWithName(String filename) throws TaskIOException {
         try {
             File tmpDir = createTemporaryFolder();
-            File buffer = new File(tmpDir, filename);
+            // the filename might come from a source we don't control, make sure the buffer ends up inside the folder we just created
+            File buffer = new File(tmpDir, lastPathElement(filename));
+            if (!tmpDir.equals(buffer.getParentFile())) {
+                throw new IOException("Unable to create a temporary buffer named: " + filename);
+            }
             boolean created = buffer.createNewFile();
             if (!created)
                 throw new IOException("Could not create new file: " + buffer.getAbsolutePath());
@@ -202,6 +212,19 @@ public final class IOUtils {
     public static String toSafeFilename(String input) {
         // TODO maybe we should do the trimming when we ensure a proper file name length to make sure we do it for every generated file? Or we shouldn't do it at all?
         return defaultString(input).replaceAll("\\s|\\h", " ").replaceAll("[\0\f\t\n\r\\\\/:*?\\\"<>|]", "").trim();
+    }
+
+    /**
+     * @return the last path element of the input, something that can be used as the name of a file without escaping the directory where the file is created (ex.
+     *         "../../some/file.pdf" returns "file.pdf"). To be used when a file is created from a name we don't control, like the name of a stream source. A default name is
+     *         returned if the input has no usable last element (ex. blank, "." or "..").
+     */
+    public static String lastPathElement(String input) {
+        String name = new File(defaultString(input)).getName();
+        if (isBlank(name) || ".".equals(name) || "..".equals(name)) {
+            return BUFFER_NAME;
+        }
+        return name;
     }
 
     /**

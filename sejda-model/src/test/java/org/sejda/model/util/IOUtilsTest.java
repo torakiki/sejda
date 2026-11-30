@@ -45,6 +45,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.core.StringEndsWith.endsWith;
 import static org.hamcrest.core.StringStartsWith.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.parallel.ResourceAccessMode.READ_WRITE;
@@ -106,6 +107,69 @@ public class IOUtilsTest {
         assertTrue(tmp.exists());
         assertTrue(tmp.isFile());
         assertEquals("chuck.norris", tmp.getName());
+    }
+
+    @Test
+    public void testCreateBufferWithNameParentTraversal() throws TaskIOException {
+        Path outside = folder.resolve("planted.jpg").toAbsolutePath();
+        // climbs up to the root and back down to a file outside of the temp folder we create
+        File tmp = IOUtils.createTemporaryBufferWithName("../".repeat(64) + outside.getRoot().relativize(outside));
+        tmp.deleteOnExit();
+        assertFalse(Files.exists(outside));
+        assertTrue(tmp.isFile());
+        assertEquals("planted.jpg", tmp.getName());
+        assertThat(tmp.getParentFile().getName(), startsWith(IOUtils.BUFFER_NAME));
+    }
+
+    @Test
+    public void testCreateBufferWithNameAbsolutePath() throws TaskIOException {
+        Path outside = folder.resolve("planted.jpg").toAbsolutePath();
+        File tmp = IOUtils.createTemporaryBufferWithName(outside.toString());
+        tmp.deleteOnExit();
+        assertFalse(Files.exists(outside));
+        assertTrue(tmp.isFile());
+        assertEquals("planted.jpg", tmp.getName());
+        assertThat(tmp.getParentFile().getName(), startsWith(IOUtils.BUFFER_NAME));
+    }
+
+    @Test
+    public void testCreateBufferWithNameNoUsableName() throws TaskIOException {
+        File tmp = IOUtils.createTemporaryBufferWithName("..");
+        tmp.deleteOnExit();
+        assertTrue(tmp.isFile());
+        assertEquals(IOUtils.BUFFER_NAME, tmp.getName());
+        assertThat(tmp.getParentFile().getName(), startsWith(IOUtils.BUFFER_NAME));
+    }
+
+    @Test
+    public void lastPathElement() {
+        assertEquals("file.pdf", IOUtils.lastPathElement("file.pdf"));
+        assertEquals("my file (1).pdf", IOUtils.lastPathElement("my file (1).pdf"));
+        assertEquals("file.pdf", IOUtils.lastPathElement("some/file.pdf"));
+        assertEquals("file.pdf", IOUtils.lastPathElement("/some/file.pdf"));
+        assertEquals("file.pdf", IOUtils.lastPathElement("../../some/file.pdf"));
+        assertEquals("dir", IOUtils.lastPathElement("some/dir/"));
+    }
+
+    @Test
+    public void lastPathElementNoUsableName() {
+        assertEquals(IOUtils.BUFFER_NAME, IOUtils.lastPathElement(null));
+        assertEquals(IOUtils.BUFFER_NAME, IOUtils.lastPathElement(""));
+        assertEquals(IOUtils.BUFFER_NAME, IOUtils.lastPathElement(" "));
+        assertEquals(IOUtils.BUFFER_NAME, IOUtils.lastPathElement("."));
+        assertEquals(IOUtils.BUFFER_NAME, IOUtils.lastPathElement(".."));
+        assertEquals(IOUtils.BUFFER_NAME, IOUtils.lastPathElement("/"));
+        assertEquals(IOUtils.BUFFER_NAME, IOUtils.lastPathElement("../"));
+        assertEquals(IOUtils.BUFFER_NAME, IOUtils.lastPathElement("some/dir/.."));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    public void lastPathElementWindows() {
+        assertEquals("file.pdf", IOUtils.lastPathElement("..\\..\\some\\file.pdf"));
+        assertEquals("file.pdf", IOUtils.lastPathElement("C:\\some\\file.pdf"));
+        assertEquals("file.pdf", IOUtils.lastPathElement("C:file.pdf"));
+        assertEquals(IOUtils.BUFFER_NAME, IOUtils.lastPathElement("some\\dir\\.."));
     }
 
     @Test

@@ -23,6 +23,7 @@ package org.sejda.model.input;
 import org.sejda.io.SeekableSource;
 import org.sejda.io.SeekableSources;
 import org.sejda.model.exception.TaskIOException;
+import org.sejda.model.util.IOUtils;
 
 import jakarta.validation.constraints.NotNull;
 
@@ -57,7 +58,9 @@ public final class PdfStreamSource extends AbstractPdfSource<InputStream> {
 
     @Override
     public SeekableSource initializeSeekableSource() throws IOException {
-        return SeekableSources.onTempFileSeekableSourceFrom(getEncryptionAtRestPolicy().decrypt(stream), getName());
+        // the name is used as a filename hint, make sure it cannot be used to create the temp file somewhere else
+        return SeekableSources.onTempFileSeekableSourceFrom(getEncryptionAtRestPolicy().decrypt(stream),
+                IOUtils.lastPathElement(getName()));
     }
 
     /**
