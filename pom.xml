@@ -171,11 +171,11 @@
 			<distributionManagement>
 				<snapshotRepository>
 					<id>gitlab-sejda</id>
-					<url>https://gitlab.com/api/v4/projects/sejda%2Fsejda/packages/maven</url>
+					<url>https://gitlab.com/api/v4/projects/87737903/packages/maven</url>
 				</snapshotRepository>
 				<repository>
 					<id>gitlab-sejda</id>
-					<url>https://gitlab.com/api/v4/projects/sejda%2Fsejda/packages/maven</url>
+					<url>https://gitlab.com/api/v4/projects/87737903/packages/maven</url>
 				</repository>
 			</distributionManagement>
 			<build>
