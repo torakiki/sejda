@@ -40,7 +40,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.awt.Color;
-import java.awt.Point;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
 import java.io.IOException;
@@ -142,7 +141,8 @@ public class PageTextWriter {
         LOG.trace("media: {} crop: {}", mediaSize, cropSize);
         LOG.trace("offsets: {}, {} and rotation {}", cropOffsetX, cropOffsetY, page.getRotation());
 
-        position = new Point((int) position.getX() + (int) cropOffsetX, (int) position.getY() + (int) cropOffsetY);
+        // not truncated to whole points: text would end up to 1pt left and below the requested position
+        position = new Point2D.Double(position.getX() + cropOffsetX, position.getY() + cropOffsetY);
 
         try (PDPageContentStream contentStream = new PDPageContentStream(document, page, AppendMode.APPEND, true,
                 true)) {
