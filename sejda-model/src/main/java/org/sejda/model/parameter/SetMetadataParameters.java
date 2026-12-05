@@ -57,10 +57,19 @@ public final class SetMetadataParameters extends MultiplePdfSourceMultipleOutput
         this.metadata.put(key, metadata);
     }
     
+    /**
+     * @param fieldName
+     *            a field of the document information ("Title", or a custom one), removed from the document information
+     *            and from the XMP metadata. Or a property of the XMP metadata to remove, written as {namespace}name,
+     *            eg: {http://ns.adobe.com/xap/1.0/mm/}History
+     */
     public void addFieldToRemove(String fieldName) {
         toRemove.add(fieldName);
     }
 
+    /**
+     * @see #addFieldToRemove(String)
+     */
     public void addFieldsToRemove(Collection<String> fieldNames) {
         toRemove.addAll(fieldNames);
     }
