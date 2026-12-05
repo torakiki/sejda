@@ -54,6 +54,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1140,6 +1142,84 @@ public class SetMetadataSamboxTaskTest extends BaseTaskTest<SetMetadataParameter
         assertEquals(List.of("old_company"), result.xmp("pdfx:Company"));
         assertEquals(List.of("old_title"), result.xmp("dc:title"));
         assertEquals("old_title", result.info("Title"));
+    }
+
+    @Test
+    public void xmpPropertyOfANamespaceWithABraceCanBeRemoved() throws IOException {
+        String xmp = xmpWith("""
+                <rdf:Description rdf:about="" xmlns:odd="http://example.com/a}b/">
+                  <odd:name>value</odd:name>
+                  <odd:other>kept</odd:other>
+                </rdf:Description>""");
+
+        Result result = setMetadata(pdfWith(INFO, xmp),
+                fields -> fields.addFieldsToRemove(List.of("{http://example.com/a}b/}name")));
+
+        testContext.assertNoTaskWarnings();
+        assertEquals(List.of(), result.xmp("odd:name"));
+        assertEquals(List.of("kept"), result.xmp("odd:other"));
+    }
+
+    // ---- XMP made to hurt: nothing else is loaded, and what is too large or too deep is not read
+
+    @Test
+    public void xmpEntitiesAreNotLoaded() throws IOException {
+        // a file on disk that the XMP asks for, as the title
+        Path secret = Files.createTempFile("sejda-xmp-entity", ".txt");
+        try {
+            Files.writeString(secret, "content_of_a_file_on_disk");
+            String xmp = XMP.replace("<x:xmpmeta ",
+                    "<!DOCTYPE x [<!ENTITY file SYSTEM \"" + secret.toUri() + "\">]>\n<x:xmpmeta ")
+                    .replace("old_title", "&file;");
+            assertThat(xmp, containsString("&file;"));
+
+            Result result = setMetadata(pdfWith(INFO, xmp), fields -> fields.put("Subject", "new_subject"));
+
+            // not parsed at all: left as it was
+            testContext.assertTaskWarning("Some metadata elements could not be updated");
+            assertEquals("new_subject", result.info("Subject"));
+            assertEquals("old_title", result.info("Title"));
+            assertThat(result.xmpText, containsString("&file;"));
+            assertThat(result.xmpText, not(containsString("content_of_a_file_on_disk")));
+        } finally {
+            Files.delete(secret);
+        }
+    }
+
+    @Test
+    public void xmpEntitiesAreNotExpanded() throws IOException {
+        // "billion laughs": a few entities that expand to a lot of text
+        String xmp = XMP.replace("<x:xmpmeta ", """
+                <!DOCTYPE x [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">]>
+                <x:xmpmeta\s""").replace("old_title", "&c;");
+
+        Result result = setMetadata(pdfWith(INFO, xmp), fields -> fields.put("Subject", "new_subject"));
+
+        testContext.assertTaskWarning("Some metadata elements could not be updated");
+        assertEquals("new_subject", result.info("Subject"));
+        assertThat(result.xmpText, containsString("&c;"));
+    }
+
+    @Test
+    public void xmpNestedTooDeepIsNotRead() throws IOException {
+        String xmp = xmpWith("<rdf:Description rdf:about=\"\">" + "<dc:a>".repeat(500) + "</dc:a>".repeat(500)
+                + "</rdf:Description>");
+
+        Result result = setMetadata(pdfWith(INFO, xmp), fields -> fields.put("Title", "new_title"));
+
+        testContext.assertTaskWarning("Some metadata elements could not be updated");
+        assertEquals("new_title", result.info("Title"));
+    }
+
+    @Test
+    public void xmpTooLargeIsNotRead() throws IOException {
+        // 17 MB, mostly padding
+        String xmp = XMP.replace("<?xpacket end=", " ".repeat(17 * 1024 * 1024) + "<?xpacket end=");
+
+        Result result = setMetadata(pdfWith(INFO, xmp), fields -> fields.put("Title", "new_title"));
+
+        testContext.assertTaskWarning("Some metadata elements could not be updated");
+        assertEquals("new_title", result.info("Title"));
     }
 
     // ---- XMP that cannot be updated: the task still completes, with a warning, and the Info is updated

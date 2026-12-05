@@ -167,7 +167,12 @@ public class DocumentMetadata {
         PDMetadata stream = document.getDocumentCatalog().getMetadata();
         if (stream != null) {
             try (InputStream in = stream.createInputStream()) {
-                metadata.xmp = parse(in.readAllBytes());
+                byte[] xml = in.readNBytes(MAX_XMP_SIZE + 1);
+                if (xml.length > MAX_XMP_SIZE) {
+                    // eg: a small compressed stream that grows to gigabytes when decoded
+                    throw new IOException("XMP metadata is larger than " + MAX_XMP_SIZE + " bytes");
+                }
+                metadata.xmp = parse(xml);
                 declareWellKnownNamespaces(metadata.xmp);
             } catch (IOException | SAXException ex) {
                 // a stream that cannot be decoded, XML that is not well formed
@@ -682,9 +687,19 @@ public class DocumentMetadata {
 
     // ---- parsing and writing the XML
 
+    // The XMP comes from the document, which can be made to hurt: larger or deeper than any real XMP is not read.
+    // Real ones are a few KB, or a few MB with thumbnails, and about 10 elements deep
+    private static final int MAX_XMP_SIZE = 16 * 1024 * 1024;
+    private static final int MAX_XMP_DEPTH = 100;
+
+    /**
+     * Parses without ever loading something else: no DOCTYPE (so no entities, which could point to files on disk or to
+     * URLs, or expand to gigabytes), no external DTD, no XInclude.
+     */
     private static Document parse(byte[] xml) throws IOException, SAXException {
         try {
             DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+            f.setAttribute("jdk.xml.maxElementDepth", String.valueOf(MAX_XMP_DEPTH));
             f.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             f.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
             f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);

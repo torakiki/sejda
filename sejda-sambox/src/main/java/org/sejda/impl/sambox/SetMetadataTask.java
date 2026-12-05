@@ -127,7 +127,8 @@ public class SetMetadataTask extends BaseTask<SetMetadataParameters> {
 
                     for (String keyToRemove : parameters.getToRemove()) {
                         LOG.trace("Removing '{}'", keyToRemove);
-                        int endOfNamespace = keyToRemove.indexOf('}');
+                        // the last one: a namespace can have a } in it, a name cannot
+                        int endOfNamespace = keyToRemove.lastIndexOf('}');
                         if (keyToRemove.startsWith("{") && endOfNamespace > 0) {
                             // a property of the XMP metadata: {namespace}name
                             metadata.removeXmpProperty(keyToRemove.substring(1, endOfNamespace),
