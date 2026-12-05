@@ -36,7 +36,9 @@ import org.sejda.sambox.pdmodel.common.PDMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 import org.xml.sax.SAXParseException;
 
 import javax.xml.XMLConstants;
@@ -57,8 +59,10 @@ import javax.xml.xpath.XPathFactoryConfigurationException;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
 import java.util.Map.Entry;
 import java.util.TimeZone;
 
@@ -212,6 +216,84 @@ public class SetMetadataTask extends BaseTask<SetMetadataParameters> {
         }
     }
 
+    private Node findNode(String tagName, Document document) throws XPathExpressionException {
+        XPath xPath = newXPathFactory().newXPath();
+        return (Node) xPath.compile("//*[name()='" + tagName + "']").evaluate(document, XPathConstants.NODE);
+    }
+
+    private List<String> singleItem(String value) {
+        if (value == null || value.isEmpty()) {
+            return List.of();
+        }
+        return List.of(value);
+    }
+
+    private List<String> splitItems(String value) {
+        List<String> items = new ArrayList<>();
+        if (value != null) {
+            for (String item : value.split("[,;]")) {
+                if (!item.isBlank()) {
+                    items.add(item.trim());
+                }
+            }
+        }
+        return items;
+    }
+
+    /**
+     * @return true if the list items of the node already hold the value, written either as one item or as one item
+     * per comma/semicolon separated part. Avoids rewriting a list (eg: multiple authors) that was not changed.
+     */
+    private boolean sameItems(Document document, String tagName, String value) throws XPathExpressionException {
+        Node node = findNode(tagName, document);
+        if (node == null) {
+            return true;
+        }
+        List<String> existing = new ArrayList<>();
+        NodeList items = ((Element) node).getElementsByTagName("*");
+        for (int i = 0; i < items.getLength(); i++) {
+            if (items.item(i).getNodeName().endsWith(":li")) {
+                existing.addAll(splitItems(items.item(i).getTextContent()));
+            }
+        }
+        return existing.equals(splitItems(value));
+    }
+
+    /**
+     * Replaces the contents of an existing array node (rdf:Alt, rdf:Seq or rdf:Bag) with the given values, eg:
+     * &lt;dc:title&gt;&lt;rdf:Alt&gt;&lt;rdf:li xml:lang="x-default"&gt;value&lt;/rdf:li&gt;&lt;/rdf:Alt&gt;&lt;/dc:title&gt;
+     */
+    private void updateArrayNode(String tagName, String arrayType, Document document, List<String> values)
+            throws XPathExpressionException {
+        Node node = findNode(tagName, document);
+        if (node == null) {
+            return;
+        }
+
+        // the prefix used by the document for the rdf namespace
+        String rdfPrefix = "rdf";
+        Node rdfNode = (Node) newXPathFactory().newXPath().compile("//*[substring-after(name(), ':')='RDF']")
+                .evaluate(document, XPathConstants.NODE);
+        if (rdfNode != null) {
+            rdfPrefix = rdfNode.getNodeName().substring(0, rdfNode.getNodeName().indexOf(':'));
+        }
+
+        while (node.hasChildNodes()) {
+            node.removeChild(node.getFirstChild());
+        }
+
+        Element array = document.createElement(rdfPrefix + ":" + arrayType);
+        for (String value : values) {
+            Element item = document.createElement(rdfPrefix + ":li");
+            if ("Alt".equals(arrayType)) {
+                item.setAttribute("xml:lang", "x-default");
+            }
+            item.setTextContent(value.replaceAll("\u0000", ""));
+            array.appendChild(item);
+        }
+        node.appendChild(array);
+    }
+
     private boolean exceptionStackContains(String msg, Throwable ex) {
         if (ex != null && ex.getMessage() != null && ex.getMessage().contains(msg)){
             return true;
@@ -287,7 +369,16 @@ public class SetMetadataTask extends BaseTask<SetMetadataParameters> {
             updateTextNode("xmp:CreatorTool", document, metadata.getCreator());
             updateTextNode("pdf:Keywords", document, metadata.getKeywords());
 
-            // TODO: update title, description
+            // dc:title and dc:description are language alternatives, dc:creator and dc:subject are lists
+            updateArrayNode("dc:title", "Alt", document, singleItem(metadata.getTitle()));
+            updateArrayNode("dc:description", "Alt", document, singleItem(metadata.getSubject()));
+            if (!sameItems(document, "dc:creator", metadata.getAuthor())) {
+                // author names can contain commas, keep the value as one item
+                updateArrayNode("dc:creator", "Seq", document, singleItem(metadata.getAuthor()));
+            }
+            if (!sameItems(document, "dc:subject", metadata.getKeywords())) {
+                updateArrayNode("dc:subject", "Bag", document, splitItems(metadata.getKeywords()));
+            }
 
             Calendar nowCalendar = Calendar.getInstance();
             nowCalendar.setTime(new Date());

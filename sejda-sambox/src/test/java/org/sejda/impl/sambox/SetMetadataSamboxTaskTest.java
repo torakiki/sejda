@@ -32,6 +32,7 @@ import org.sejda.sambox.util.DateConverter;
 import org.sejda.tests.tasks.BaseTaskTest;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -41,8 +42,10 @@ import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -360,6 +363,101 @@ public class SetMetadataSamboxTaskTest extends BaseTaskTest<SetMetadataParameter
                 assertNodeEquals("", xmlDoc, "xmp:ModifyDate");
                 assertNodeEquals("", xmlDoc, "pdf:Producer");
 
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    private List<String> getListItems(Document xmlDoc, String nodeName) throws XPathExpressionException {
+        XPath xPath = XPathFactory.newInstance().newXPath();
+        NodeList nodes = (NodeList) xPath.compile("//*[name()='" + nodeName + "']//*[name()='rdf:li']")
+                .evaluate(xmlDoc, XPathConstants.NODESET);
+        List<String> items = new ArrayList<>();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            items.add(nodes.item(i).getTextContent());
+        }
+        return items;
+    }
+
+    private Document parseXmp(PDDocument document) throws Exception {
+        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+        DocumentBuilder b = f.newDocumentBuilder();
+        return b.parse(document.getDocumentCatalog().getMetadata().createInputStream());
+    }
+
+    @Test
+    public void updatedXmpMetadataTitleAuthorSubjectKeywords() throws IOException {
+        setUpParams(customInput("pdf/xmp_metadata_dublin_core.pdf"));
+        parameters.put(PdfMetadataFields.KEYWORDS, "test_keyword_1, test_keyword_2; test_keyword_3");
+        testContext.directoryOutputTo(parameters);
+        execute(parameters);
+
+        testContext.assertTaskCompleted();
+        testContext.forEachPdfOutput(document -> {
+            try {
+                Document xmlDoc = parseXmp(document);
+
+                assertEquals(List.of("test_title"), getListItems(xmlDoc, "dc:title"));
+                assertEquals("x-default", getNodeValue(xmlDoc, "//*[name()='dc:title']//*[name()='rdf:li']/@*[name()='xml:lang']"));
+                assertEquals(List.of("test_author"), getListItems(xmlDoc, "dc:creator"));
+                assertEquals(List.of("test_subject"), getListItems(xmlDoc, "dc:description"));
+                assertEquals(List.of("test_keyword_1", "test_keyword_2", "test_keyword_3"), getListItems(xmlDoc, "dc:subject"));
+                assertEquals("test_keyword_1, test_keyword_2; test_keyword_3", getNodeValue(xmlDoc, "//*[name()='pdf:Keywords']"));
+
+                PDDocumentInformation info = document.getDocumentInformation();
+                assertEquals("test_title", info.getTitle());
+                assertEquals("test_author", info.getAuthor());
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    @Test
+    public void updatedXmpMetadataKeepsUnchangedLists() throws IOException {
+        SetMetadataParameters parameters = new SetMetadataParameters();
+        parameters.put(PdfMetadataFields.TITLE, "test_title");
+        parameters.addSource(customInput("pdf/xmp_metadata_dublin_core.pdf"));
+        parameters.setExistingOutputPolicy(ExistingOutputPolicy.OVERWRITE);
+        testContext.directoryOutputTo(parameters);
+        execute(parameters);
+
+        testContext.assertTaskCompleted();
+        testContext.forEachPdfOutput(document -> {
+            try {
+                Document xmlDoc = parseXmp(document);
+
+                assertEquals(List.of("test_title"), getListItems(xmlDoc, "dc:title"));
+                assertEquals(List.of("Old Author One", "Old Author Two"), getListItems(xmlDoc, "dc:creator"));
+                assertEquals(List.of("old_subject"), getListItems(xmlDoc, "dc:description"));
+                assertEquals(List.of("old_keyword_1", "old_keyword_2"), getListItems(xmlDoc, "dc:subject"));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+    }
+
+    @Test
+    public void updatedXmpMetadataRemoveTitleAuthorSubjectKeywords() throws IOException {
+        SetMetadataParameters parameters = new SetMetadataParameters();
+        parameters.addFieldsToRemove(Arrays.asList("Title", "Author", "Keywords"));
+        parameters.put(PdfMetadataFields.SUBJECT, "");
+        parameters.addSource(customInput("pdf/xmp_metadata_dublin_core.pdf"));
+        parameters.setExistingOutputPolicy(ExistingOutputPolicy.OVERWRITE);
+        testContext.directoryOutputTo(parameters);
+        execute(parameters);
+
+        testContext.assertTaskCompleted();
+        testContext.forEachPdfOutput(document -> {
+            try {
+                Document xmlDoc = parseXmp(document);
+
+                assertEquals(List.of(), getListItems(xmlDoc, "dc:title"));
+                assertEquals(List.of(), getListItems(xmlDoc, "dc:creator"));
+                assertEquals(List.of(), getListItems(xmlDoc, "dc:description"));
+                assertEquals(List.of(), getListItems(xmlDoc, "dc:subject"));
+                assertNodeEquals("application/pdf", xmlDoc, "dc:format");
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
