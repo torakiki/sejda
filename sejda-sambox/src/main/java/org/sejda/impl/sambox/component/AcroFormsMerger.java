@@ -185,15 +185,9 @@ public class AcroFormsMerger {
             PDField mergedField = getMergedField(existing.getFullyQualifiedName());
             // we don't have a lookup but do we have a merged field with the same name (from a previous document)?
             if (isNull(mergedField)) {
-                mergedField = PDFieldFactory.createFieldAddingChildToParent(this.form,
-                        existing.getCOSObject().duplicate(),
-                        (PDNonTerminalField) fieldsLookup.lookup(existing.getParent()));
-                mergedField.getCOSObject().removeItem(COSName.KIDS);
+                mergedField = copyOfNonTerminalField(existing, fieldsLookup);
             } else if (mergedField.isTerminal()) {
-                mergedField = PDFieldFactory.createFieldAddingChildToParent(this.form,
-                        existing.getCOSObject().duplicate(),
-                        (PDNonTerminalField) fieldsLookup.lookup(existing.getParent()));
-                mergedField.getCOSObject().removeItem(COSName.KIDS);
+                mergedField = copyOfNonTerminalField(existing, fieldsLookup);
                 mergedField.setPartialName(String.format("%s%s%d", removeDotsIfAny(existing.getPartialName()), 
                         random, ++counter));
                 LOG.warn("Cannot reuse merged terminal field {} as a non terminal field, renaming it to {}",
@@ -209,16 +203,26 @@ public class AcroFormsMerger {
 
     private final BiConsumer<PDField, LookupTable<PDField>> createRenamingNonTerminalField = (PDField field,
             LookupTable<PDField> fieldsLookup) -> {
-        PDField newField = PDFieldFactory.createFieldAddingChildToParent(this.form, field.getCOSObject().duplicate(),
-                (PDNonTerminalField) fieldsLookup.lookup(field.getParent()));
+        PDField newField = copyOfNonTerminalField(field, fieldsLookup);
         if (getMergedField(field.getFullyQualifiedName()) != null || fieldsLookup.hasLookupFor(field)) {
             newField.setPartialName(String.format("%s%s%d", removeDotsIfAny(field.getPartialName()), random, ++counter));
             LOG.info("Existing non terminal field renamed from {} to {}", field.getPartialName(),
                     newField.getPartialName());
         }
-        newField.getCOSObject().removeItem(COSName.KIDS);
         fieldsLookup.addLookupEntry(field, newField);
     };
+
+    /**
+     * @return a copy of the given non terminal field, without kids, added to the copy of its parent. The copy is created as a non terminal field without
+     *         asking the factory: its kids still point to the original, so a field with a field type would be taken for a terminal one.
+     */
+    private PDNonTerminalField copyOfNonTerminalField(PDField field, LookupTable<PDField> fieldsLookup) {
+        PDNonTerminalField parent = (PDNonTerminalField) fieldsLookup.lookup(field.getParent());
+        PDNonTerminalField copy = PDFieldFactory.createNonTerminalField(this.form, field.getCOSObject().duplicate(), parent);
+        copy.getCOSObject().removeItem(COSName.KIDS);
+        ofNullable(parent).ifPresent(p -> p.addChild(copy));
+        return copy;
+    }
 
     public AcroFormsMerger(AcroFormPolicy policy, PDDocument destination) {
         this.policy = policy;

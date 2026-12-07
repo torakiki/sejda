@@ -25,18 +25,23 @@ import org.sejda.commons.LookupTable;
 import org.sejda.commons.util.IOUtils;
 import org.sejda.io.SeekableSources;
 import org.sejda.model.pdf.form.AcroFormPolicy;
+import org.sejda.sambox.cos.COSArray;
+import org.sejda.sambox.cos.COSDictionary;
 import org.sejda.sambox.cos.COSName;
 import org.sejda.sambox.input.PDFParser;
 import org.sejda.sambox.pdmodel.PDDocument;
 import org.sejda.sambox.pdmodel.PDPage;
 import org.sejda.sambox.pdmodel.interactive.annotation.PDAnnotation;
+import org.sejda.sambox.pdmodel.interactive.annotation.PDAnnotationWidget;
 import org.sejda.sambox.pdmodel.interactive.form.PDAcroForm;
 import org.sejda.sambox.pdmodel.interactive.form.PDField;
+import org.sejda.sambox.pdmodel.interactive.form.PDFieldFactory;
 import org.sejda.sambox.pdmodel.interactive.form.PDNonTerminalField;
 import org.sejda.sambox.pdmodel.interactive.form.PDRadioButton;
 import org.sejda.sambox.pdmodel.interactive.form.PDTerminalField;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -117,6 +122,48 @@ public class AcroFormsMergerTest {
         assertFalse(victim.getForm().getFields().isEmpty());
         assertTrue(victim.getForm().getCalculationOrder().isEmpty());
         assertNull(victim.getForm().getCOSObject().getItem(COSName.CO));
+    }
+
+    @Test
+    public void mergeParentWithFieldTypeAndKidFields() throws IOException {
+        assertParentWithFieldTypeAndKidFieldsIsMerged(AcroFormPolicy.MERGE);
+    }
+
+    @Test
+    public void mergeRenamingParentWithFieldTypeAndKidFields() throws IOException {
+        assertParentWithFieldTypeAndKidFieldsIsMerged(AcroFormPolicy.MERGE_RENAMING_EXISTING_FIELDS);
+    }
+
+    private void assertParentWithFieldTypeAndKidFieldsIsMerged(AcroFormPolicy policy) throws IOException {
+        try (PDDocument source = new PDDocument()) {
+            PDPage page = new PDPage();
+            source.addPage(page);
+            COSDictionary parent = new COSDictionary();
+            parent.setString(COSName.T, "parent");
+            parent.setItem(COSName.FT, COSName.getPDFName("Tx"));
+            List<PDAnnotation> kids = List.of(kidFieldOf(parent, "first"), kidFieldOf(parent, "second"));
+            parent.setItem(COSName.KIDS, new COSArray(kids.get(0).getCOSObject(), kids.get(1).getCOSObject()));
+            page.setAnnotations(kids);
+            PDAcroForm form = new PDAcroForm(source);
+            form.addFields(List.of(PDFieldFactory.createField(form, parent, null)));
+            mapping.clear();
+            mapping.addLookupEntry(page, new PDPage());
+            annotationsLookup = new AnnotationsDistiller(source).retainRelevantAnnotations(mapping);
+
+            AcroFormsMerger victim = new AcroFormsMerger(policy, new PDDocument());
+            victim.mergeForm(form, annotationsLookup);
+
+            assertEquals(1, victim.getForm().getFields().size());
+            assertEquals(2, victim.getForm().getFieldTree().stream().filter(PDField::isTerminal)
+                    .mapToInt(field -> field.getWidgets().size()).sum());
+        }
+    }
+
+    private PDAnnotationWidget kidFieldOf(COSDictionary parent, String name) {
+        PDAnnotationWidget kid = new PDAnnotationWidget();
+        kid.getCOSObject().setString(COSName.T, name);
+        kid.getCOSObject().setItem(COSName.PARENT, parent);
+        return kid;
     }
 
     @Test
