@@ -162,6 +162,41 @@ public class AcroFormsMergerTest {
         }
     }
 
+    @Test
+    public void mergeParentWithFieldTypeAndNoRelevantKidFields() throws IOException {
+        assertParentWithFieldTypeAndNoRelevantKidFieldsIsDiscarded(AcroFormPolicy.MERGE);
+    }
+
+    @Test
+    public void mergeRenamingParentWithFieldTypeAndNoRelevantKidFields() throws IOException {
+        assertParentWithFieldTypeAndNoRelevantKidFieldsIsDiscarded(AcroFormPolicy.MERGE_RENAMING_EXISTING_FIELDS);
+    }
+
+    private void assertParentWithFieldTypeAndNoRelevantKidFieldsIsDiscarded(AcroFormPolicy policy) throws IOException {
+        try (PDDocument source = new PDDocument()) {
+            PDPage relevant = new PDPage();
+            PDPage discarded = new PDPage();
+            source.addPage(relevant);
+            source.addPage(discarded);
+            COSDictionary parent = new COSDictionary();
+            parent.setString(COSName.T, "parent");
+            parent.setItem(COSName.FT, COSName.getPDFName("Tx"));
+            PDAnnotationWidget kid = kidFieldOf(parent, "kid");
+            parent.setItem(COSName.KIDS, new COSArray(kid.getCOSObject()));
+            discarded.setAnnotations(List.of(kid));
+            PDAcroForm form = new PDAcroForm(source);
+            form.addFields(List.of(PDFieldFactory.createField(form, parent, null)));
+            mapping.clear();
+            mapping.addLookupEntry(relevant, new PDPage());
+            annotationsLookup = new AnnotationsDistiller(source).retainRelevantAnnotations(mapping);
+
+            AcroFormsMerger victim = new AcroFormsMerger(policy, new PDDocument());
+            victim.mergeForm(form, annotationsLookup);
+
+            assertTrue(victim.getForm().getFields().isEmpty());
+        }
+    }
+
     private PDAnnotationWidget kidFieldOf(COSDictionary parent, String name) {
         PDAnnotationWidget kid = new PDAnnotationWidget();
         kid.getCOSObject().setString(COSName.T, name);

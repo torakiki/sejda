@@ -415,12 +415,20 @@ public class AcroFormsMerger {
     }
 
     /**
+     * @return true if the field has no kids. A merged terminal field always has its widgets as kids, so this is the copy of a non terminal field none of whose
+     *         descendants was merged. We don't ask the field if it's terminal: such a copy, when it has a field type, is read back as a terminal field.
+     */
+    private boolean hasNoKids(PDField field) {
+        return ofNullable(field.getCOSObject().getDictionaryObject(KIDS, COSArray.class)).map(COSArray::isEmpty).orElse(true);
+    }
+
+    /**
      * 
      * @return Performs some cleanup task on the resulting {@link PDAcroForm} and then returns it
      */
     public PDAcroForm getForm() {
         for (PDField current : form.getFieldTree()) {
-            if (!current.isTerminal() && !((PDNonTerminalField) current).hasChildren()) {
+            if (hasNoKids(current)) {
                 LOG.info("Removing non terminal field with no child {}", current.getFullyQualifiedName());
                 if (nonNull(current.getParent())) {
                     current.getParent().removeChild(current);
