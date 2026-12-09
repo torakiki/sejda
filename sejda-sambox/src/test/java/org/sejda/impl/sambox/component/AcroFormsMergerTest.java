@@ -41,6 +41,7 @@ import org.sejda.sambox.pdmodel.interactive.form.PDRadioButton;
 import org.sejda.sambox.pdmodel.interactive.form.PDTerminalField;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 
@@ -48,6 +49,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -164,6 +167,112 @@ public class AcroFormsMergerTest {
         kid.getCOSObject().setString(COSName.T, name);
         kid.getCOSObject().setItem(COSName.PARENT, parent);
         return kid;
+    }
+
+    @Test
+    public void mergeRootFieldListedTwice() throws IOException {
+        assertRootFieldListedTwiceIsMergedOnce(AcroFormPolicy.MERGE);
+    }
+
+    @Test
+    public void mergeRenamingRootFieldListedTwice() throws IOException {
+        assertRootFieldListedTwiceIsMergedOnce(AcroFormPolicy.MERGE_RENAMING_EXISTING_FIELDS);
+    }
+
+    private void assertRootFieldListedTwiceIsMergedOnce(AcroFormPolicy policy) throws IOException {
+        try (PDDocument source = new PDDocument()) {
+            PDPage page = new PDPage();
+            source.addPage(page);
+            COSDictionary field = new COSDictionary();
+            field.setString(COSName.T, "twice");
+            field.setItem(COSName.FT, COSName.getPDFName("Tx"));
+            PDAnnotationWidget widget = new PDAnnotationWidget();
+            widget.getCOSObject().setItem(COSName.PARENT, field);
+            field.setItem(COSName.KIDS, new COSArray(widget.getCOSObject()));
+            page.setAnnotations(List.of(widget));
+            PDAcroForm form = new PDAcroForm(source);
+            form.getCOSObject().setItem(COSName.FIELDS, new COSArray(field, field));
+            mapping.clear();
+            mapping.addLookupEntry(page, new PDPage());
+            annotationsLookup = new AnnotationsDistiller(source).retainRelevantAnnotations(mapping);
+
+            AcroFormsMerger victim = new AcroFormsMerger(policy, new PDDocument());
+            victim.mergeForm(form, annotationsLookup);
+
+            List<PDField> merged = victim.getForm().getFields();
+            assertEquals(1, merged.size());
+            assertEquals("twice", merged.get(0).getPartialName());
+            List<PDAnnotationWidget> widgets = ((PDTerminalField) merged.get(0)).getWidgets();
+            assertEquals(1, widgets.size());
+            assertSame(merged.get(0).getCOSObject(), widgets.get(0).getCOSObject().getDictionaryObject(COSName.PARENT));
+        }
+    }
+
+    @Test
+    public void mergeKidFieldListedAmongRootFields() throws IOException {
+        try (PDDocument source = new PDDocument()) {
+            PDPage page = new PDPage();
+            source.addPage(page);
+            COSDictionary parent = new COSDictionary();
+            parent.setString(COSName.T, "parent");
+            PDAnnotationWidget kid = kidFieldOf(parent, "kid");
+            kid.getCOSObject().setItem(COSName.FT, COSName.getPDFName("Tx"));
+            parent.setItem(COSName.KIDS, new COSArray(kid.getCOSObject()));
+            page.setAnnotations(List.of(kid));
+            PDAcroForm form = new PDAcroForm(source);
+            form.getCOSObject().setItem(COSName.FIELDS, new COSArray(parent, kid.getCOSObject()));
+            mapping.clear();
+            mapping.addLookupEntry(page, new PDPage());
+            annotationsLookup = new AnnotationsDistiller(source).retainRelevantAnnotations(mapping);
+
+            AcroFormsMerger victim = new AcroFormsMerger(AcroFormPolicy.MERGE, new PDDocument());
+            victim.mergeForm(form, annotationsLookup);
+
+            PDField mergedKid = victim.getForm().getField("parent.kid");
+            assertNotNull(mergedKid);
+            List<PDAnnotationWidget> widgets = ((PDTerminalField) mergedKid).getWidgets();
+            assertEquals(1, widgets.size());
+            assertSame(mergedKid.getCOSObject(), widgets.get(0).getCOSObject().getDictionaryObject(COSName.PARENT));
+        }
+    }
+
+    @Test
+    public void mergeOrphanWidgetWithParentLoop() throws IOException {
+        assertOrphanWidgetWithParentLoopIsIgnored(AcroFormPolicy.MERGE);
+    }
+
+    @Test
+    public void mergeRenamingOrphanWidgetWithParentLoop() throws IOException {
+        assertOrphanWidgetWithParentLoopIsIgnored(AcroFormPolicy.MERGE_RENAMING_EXISTING_FIELDS);
+    }
+
+    private void assertOrphanWidgetWithParentLoopIsIgnored(AcroFormPolicy policy) throws IOException {
+        try (PDDocument source = new PDDocument()) {
+            PDPage page = new PDPage();
+            source.addPage(page);
+            COSDictionary first = new COSDictionary();
+            first.setString(COSName.T, "first");
+            COSDictionary second = new COSDictionary();
+            second.setString(COSName.T, "second");
+            first.setItem(COSName.PARENT, second);
+            second.setItem(COSName.PARENT, first);
+            second.setItem(COSName.KIDS, new COSArray(first));
+            PDAnnotationWidget widget = new PDAnnotationWidget();
+            widget.getCOSObject().setItem(COSName.FT, COSName.getPDFName("Tx"));
+            widget.getCOSObject().setItem(COSName.PARENT, first);
+            first.setItem(COSName.KIDS, new COSArray(widget.getCOSObject()));
+            page.setAnnotations(List.of(widget));
+            // none of them is listed among the fields of the form
+            PDAcroForm form = new PDAcroForm(source);
+            mapping.clear();
+            mapping.addLookupEntry(page, new PDPage());
+            annotationsLookup = new AnnotationsDistiller(source).retainRelevantAnnotations(mapping);
+
+            AcroFormsMerger victim = new AcroFormsMerger(policy, new PDDocument());
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () -> victim.mergeForm(form, annotationsLookup));
+
+            assertTrue(victim.getForm().getFields().isEmpty());
+        }
     }
 
     @Test

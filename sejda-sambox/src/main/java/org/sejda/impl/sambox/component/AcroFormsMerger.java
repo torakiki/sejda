@@ -317,15 +317,10 @@ public class AcroFormsMerger {
             LOG.info("Found relevant widget annotations ({}) not linked to the form", allRelevantWidgets.size());
             // we process those widget annotations not referenced by the originalForm acroform (ex. empty fields array)
             PDAcroForm dummy = new PDAcroForm(null);
-            allRelevantWidgets.forEach(w -> {
-                COSDictionary currentField = w.getCOSObject();
-                // if there's a hierarchy we walk up to find the root
-                while (nonNull(currentField.getDictionaryObject(COSName.PARENT, COSDictionary.class))) {
-                    currentField = currentField.getDictionaryObject(COSName.PARENT, COSDictionary.class);
-                }
-                // we add it as root to a dummy form so we can reuse its tree visit logic
-                dummy.addFields(List.of(createField(originalForm, currentField, null)));
-            });
+            // we add the root of each widget to a dummy form so we can reuse its tree visit logic
+            allRelevantWidgets.forEach(w -> rootOf(w.getCOSObject()).ifPresentOrElse(
+                    root -> dummy.addFields(List.of(createField(originalForm, root, null))),
+                    () -> LOG.warn("Ignored a widget annotation not linked to the form because its Parent entries form a loop")));
 
             dummy.getFieldTree().stream().forEach(f -> mergeField(f, annotationsLookup, getTerminalField,
                     createNonTerminalField, fieldsLookup, empty()));
@@ -336,6 +331,21 @@ public class AcroFormsMerger {
         // add only if not there already
         this.form.addFields(rootFields.stream().filter(f -> !currentRoots.contains(f)).collect(toList()));
         mergeCalculationOrder(originalForm, fieldsLookup);
+    }
+
+    /**
+     * @return the root of the hierarchy the given field belongs to, found walking up its Parent entries. Empty if they loop.
+     */
+    private Optional<COSDictionary> rootOf(COSDictionary field) {
+        Set<COSDictionary> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        COSDictionary root = null;
+        COSDictionary current = field;
+        while (nonNull(current) && visited.add(current)) {
+            root = current;
+            current = current.getDictionaryObject(PARENT, COSDictionary.class);
+        }
+        // the walk ends on a dictionary only when it was already visited
+        return isNull(current) ? of(root) : empty();
     }
 
     private void mergeField(PDField field, LookupTable<PDAnnotation> annotationsLookup,
