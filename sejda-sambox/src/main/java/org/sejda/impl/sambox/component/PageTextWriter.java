@@ -73,7 +73,7 @@ public class PageTextWriter {
 
         try {
             String label = StringUtils.normalizeWhitespace(rawLabel);
-            label = BidiUtils.visualToLogical(org.sejda.core.support.util.StringUtils.shapeArabicIf(label));
+            label = BidiUtils.visualToLogical(shapeArabicIf(label, font));
             
             List<TextWithFont> resolvedStringsToFonts = FontUtils.resolveFonts(label, font, document);
             float stringWidth = 0.0f;
@@ -91,6 +91,31 @@ public class PageTextWriter {
         } catch (IOException e) {
             throw new TaskIOException("An error occurred writing the header or footer of the page.", e);
         }
+    }
+
+    /**
+     * Shapes arabic text, also substituting the letters used by Persian, Urdu etc with their presentation forms,
+     * unless that changes which fonts can display the text: fonts are less likely to have these forms than the ones
+     * of the basic arabic letters.
+     */
+    private String shapeArabicIf(String label, PDFont font) {
+        String shaped = org.sejda.core.support.util.StringUtils.shapeArabicIf(label);
+        String basic = org.sejda.core.support.util.StringUtils.shapeArabicIf(label, false);
+        if (shaped.equals(basic)) {
+            return shaped;
+        }
+
+        if (nonNull(font) && FontUtils.canDisplay(basic, font)) {
+            // better isolated letters than part of the word drawn with a different font
+            return FontUtils.canDisplay(shaped, font) ? shaped : basic;
+        }
+
+        // fallback fonts will be used
+        boolean shapedUnsupported = FontUtils.resolveFonts(shaped, font, document).stream()
+                .anyMatch(t -> t.getFont() == null);
+        boolean basicUnsupported = FontUtils.resolveFonts(basic, font, document).stream()
+                .anyMatch(t -> t.getFont() == null);
+        return (shapedUnsupported && !basicUnsupported) ? basic : shaped;
     }
 
     public void write(PDPage page, Point2D position, String rawLabel, PDFont font, Double fontSize, Color color)
@@ -112,7 +137,7 @@ public class PageTextWriter {
             RenderingMode renderingMode, boolean fauxItalic) throws TaskIOException {
 
         String label = StringUtils.normalizeWhitespace(rawLabel);
-        label = org.sejda.core.support.util.StringUtils.shapeArabicIf(label);
+        label = shapeArabicIf(label, font);
 
         List<TextWithFont> resolvedStringsToFonts = FontUtils.resolveFonts(label, font, document);
         // not rounded down to whole points: what each fragment lost added up along the line
