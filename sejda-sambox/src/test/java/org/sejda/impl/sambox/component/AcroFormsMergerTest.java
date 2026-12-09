@@ -117,6 +117,46 @@ public class AcroFormsMergerTest {
     }
 
     @Test
+    public void discardDetachesWidgetFromItsParent() throws IOException {
+        try (PDDocument source = new PDDocument()) {
+            PDAnnotationWidget widget = relevantWidgetWithParent(source);
+            AcroFormsMerger victim = new AcroFormsMerger(AcroFormPolicy.DISCARD, new PDDocument());
+
+            victim.mergeForm(new PDAcroForm(source), annotationsLookup);
+
+            assertNull(annotationsLookup.lookup(widget).getCOSObject().getDictionaryObject(COSName.PARENT));
+        }
+    }
+
+    @Test
+    public void mergeNullDetachesWidgetFromItsParent() throws IOException {
+        try (PDDocument source = new PDDocument()) {
+            PDAnnotationWidget widget = relevantWidgetWithParent(source);
+            AcroFormsMerger victim = new AcroFormsMerger(AcroFormPolicy.MERGE, new PDDocument());
+
+            victim.mergeForm(null, annotationsLookup);
+
+            assertNull(annotationsLookup.lookup(widget).getCOSObject().getDictionaryObject(COSName.PARENT));
+        }
+    }
+
+    private PDAnnotationWidget relevantWidgetWithParent(PDDocument source) {
+        PDPage page = new PDPage();
+        source.addPage(page);
+        COSDictionary field = new COSDictionary();
+        field.setString(COSName.T, "field");
+        field.setItem(COSName.FT, COSName.getPDFName("Tx"));
+        PDAnnotationWidget widget = new PDAnnotationWidget();
+        widget.getCOSObject().setItem(COSName.PARENT, field);
+        field.setItem(COSName.KIDS, new COSArray(widget.getCOSObject()));
+        page.setAnnotations(List.of(widget));
+        mapping.clear();
+        mapping.addLookupEntry(page, new PDPage());
+        annotationsLookup = new AnnotationsDistiller(source).retainRelevantAnnotations(mapping);
+        return widget;
+    }
+
+    @Test
     public void merge() {
         PDDocument destination = new PDDocument();
         AcroFormsMerger victim = new AcroFormsMerger(AcroFormPolicy.MERGE, destination);
@@ -340,6 +380,7 @@ public class AcroFormsMergerTest {
             assertTimeoutPreemptively(Duration.ofSeconds(10), () -> victim.mergeForm(form, annotationsLookup));
 
             assertTrue(victim.getForm().getFields().isEmpty());
+            assertNull(annotationsLookup.lookup(widget).getCOSObject().getDictionaryObject(COSName.PARENT));
         }
     }
 

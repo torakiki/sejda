@@ -262,6 +262,30 @@ public class AcroFormsMerger {
         } else {
             LOG.debug("Skipped acroform merge, nothing to merge");
         }
+        detachWidgetsNotMerged(annotationsLookup);
+    }
+
+    /**
+     * Removes the Parent from the widgets that were not added to a merged field. It still is the field of the original form and it would bring the field, its
+     * other widgets and their pages to the destination document.
+     */
+    private void detachWidgetsNotMerged(LookupTable<PDAnnotation> annotationsLookup) {
+        annotationsLookup.values().stream()
+                .filter(a -> a instanceof PDAnnotationWidget)
+                .map(PDAnnotation::getCOSObject)
+                .filter(widget -> !isKidOfItsParent(widget))
+                .forEach(widget -> widget.removeItem(PARENT));
+    }
+
+    /**
+     * @return true if the Parent of the widget has the widget among its kids. This is the case for a widget added to a merged field, while the other widgets
+     *         are copies and the field of the original form doesn't know them.
+     */
+    private boolean isKidOfItsParent(COSDictionary widget) {
+        return ofNullable(widget.getDictionaryObject(PARENT, COSDictionary.class))
+                .map(parent -> parent.getDictionaryObject(KIDS, COSArray.class))
+                .filter(kids -> kids.indexOfObject(widget) >= 0)
+                .isPresent();
     }
 
     /**
