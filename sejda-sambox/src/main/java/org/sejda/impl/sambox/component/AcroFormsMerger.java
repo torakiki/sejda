@@ -331,6 +331,7 @@ public class AcroFormsMerger {
         // add only if not there already
         this.form.addFields(rootFields.stream().filter(f -> !currentRoots.contains(f)).collect(toList()));
         mergeCalculationOrder(originalForm, fieldsLookup);
+        removeFieldsWithNoKids();
     }
 
     /**
@@ -423,10 +424,10 @@ public class AcroFormsMerger {
     }
 
     /**
-     * 
-     * @return Performs some cleanup task on the resulting {@link PDAcroForm} and then returns it
+     * Removes the fields left with no kids once a form is merged, so that the next form to merge doesn't find them. The visit is post order: a field whose
+     * kids are all removed is removed too.
      */
-    public PDAcroForm getForm() {
+    private void removeFieldsWithNoKids() {
         for (PDField current : form.getFieldTree()) {
             if (hasNoKids(current)) {
                 LOG.info("Removing non terminal field with no child {}", current.getFullyQualifiedName());
@@ -436,7 +437,19 @@ public class AcroFormsMerger {
                     // it's a root field
                     form.removeField(current);
                 }
-            } else if (clipSignature(current)) {
+            }
+        }
+    }
+
+    /**
+     * 
+     * @return Performs some cleanup task on the resulting {@link PDAcroForm} and then returns it
+     */
+    public PDAcroForm getForm() {
+        // some may be left if merging a form failed half way
+        removeFieldsWithNoKids();
+        for (PDField current : form.getFieldTree()) {
+            if (clipSignature(current)) {
                 form.setSignaturesExist(true);
             }
         }
