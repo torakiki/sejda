@@ -27,7 +27,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.Iterator;
-import java.util.Map;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
@@ -37,7 +36,6 @@ import javax.imageio.stream.ImageOutputStream;
 import org.sejda.commons.util.IOUtils;
 import org.sejda.core.writer.model.ImageWriter;
 import org.sejda.model.exception.TaskIOException;
-import org.sejda.model.image.TiffCompressionType;
 import org.sejda.model.parameter.image.PdfToImageParameters;
 
 /**
@@ -48,14 +46,6 @@ import org.sejda.model.parameter.image.PdfToImageParameters;
  * @author Andrea Vacondio
  */
 abstract class AbstractImageWriter<T extends PdfToImageParameters> implements ImageWriter<T> {
-
-    static final Map<TiffCompressionType, String> TIFF_COMPRESSION_TYPE_CACHE;
-    static {
-        TIFF_COMPRESSION_TYPE_CACHE = Map.of(TiffCompressionType.PACKBITS, "PackBits", TiffCompressionType.NONE, "None",
-                TiffCompressionType.JPEG_TTN2, "JPEG", TiffCompressionType.DEFLATE, "Deflate", TiffCompressionType.LZW,
-                "LZW", TiffCompressionType.ZLIB, "ZLib", TiffCompressionType.CCITT_GROUP_3_1D, "CCITT RLE",
-                TiffCompressionType.CCITT_GROUP_3_2D, "CCITT T.4", TiffCompressionType.CCITT_GROUP_4, "CCITT T.6");
-    }
 
     private ImageOutputStream out;
     private OutputStream wrappedOut;
