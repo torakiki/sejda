@@ -109,9 +109,9 @@ public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParamete
                             getWriter().closeDestination();
 
                             String outName = ofNullable(parameters.getSpecificResultFilename(fileNumber,
-                                    "." + parameters.getOutputImageType().getExtension())).orElseGet(
+                                    "." + parameters.getOutputImageType().extension())).orElseGet(
                                     () -> nameGenerator(parameters.getOutputPrefix()).generate(
-                                            nameRequest(parameters.getOutputImageType().getExtension()).page(
+                                            nameRequest(parameters.getOutputImageType().extension()).page(
                                                             currentPage).originalName(source.getName())
                                                     .fileNumber(fileNumber)));
                             outputWriter.addOutput(file(tmpFile).name(outName));
@@ -132,7 +132,7 @@ public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParamete
         executionContext().notifiableTaskMetadata().clearCurrentSource();
 
         parameters.getOutput().accept(outputWriter);
-        LOG.debug("Documents converted to {} and saved to {}", parameters.getOutputImageType(), parameters.getOutput());
+        LOG.debug("Documents converted to {} and saved to {}", parameters.getOutputImageType().mimeType(), parameters.getOutput());
     }
 
     @Override

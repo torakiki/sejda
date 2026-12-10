@@ -19,10 +19,7 @@
  */
 package org.sejda.model.image;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import java.util.Set;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 
@@ -33,14 +30,12 @@ import org.junit.jupiter.api.Test;
 public class ImageTypeTest {
 
     @Test
-    public void testSupportMultipleImage() {
-        Set<ImageType> supporting = ImageType.valuesSupportingMultipleImage();
-        for (ImageType current : ImageType.values()) {
-            if (current.isSupportMultiImage()) {
-                assertTrue(supporting.contains(current));
-            } else {
-                assertFalse(supporting.contains(current));
-            }
-        }
+    public void blankMimeType() {
+        assertThrows(IllegalArgumentException.class, () -> new ImageType(" ", "webp", false));
+    }
+
+    @Test
+    public void blankExtension() {
+        assertThrows(IllegalArgumentException.class, () -> new ImageType("image/webp", null, false));
     }
 }

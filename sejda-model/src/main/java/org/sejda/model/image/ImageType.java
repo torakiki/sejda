@@ -19,56 +19,28 @@
  */
 package org.sejda.model.image;
 
-import java.util.EnumSet;
-import java.util.Set;
+import static org.apache.commons.lang3.StringUtils.isNotBlank;
+import static org.sejda.commons.util.RequireUtils.requireArg;
 
 /**
- * Model for an image type with helper methods related to the ability of the image type to support multiple images written into the same file.
+ * An image type a pdf document can be converted to.
  *
+ * @param mimeType
+ * @param extension
+ *            the file extension, without the leading dot
+ * @param supportMultiImage
+ *            true if the type supports multiple images into one image file
  * @author Andrea Vacondio
- *
  */
-public enum ImageType {
-    PNG("image/png", "png", false),
-    JPEG("image/jpeg", "jpg", false),
-    GIF("image/gif", "gif", true),
-    TIFF("image/tiff", "tif", true);
+public record ImageType(String mimeType, String extension, boolean supportMultiImage) {
 
-    private final String mimeType;
-    private final String extension;
-    private final boolean supportMultiImage;
+    public static final ImageType PNG = new ImageType("image/png", "png", false);
+    public static final ImageType JPEG = new ImageType("image/jpeg", "jpg", false);
+    public static final ImageType GIF = new ImageType("image/gif", "gif", true);
+    public static final ImageType TIFF = new ImageType("image/tiff", "tif", true);
 
-    ImageType(String mimeType, String extension, boolean supportMultiImage) {
-        this.mimeType = mimeType;
-        this.extension = extension;
-        this.supportMultiImage = supportMultiImage;
-    }
-
-    public String getMimeType() {
-        return mimeType;
-    }
-
-    /**
-     * @return true if the type supports multiple images into one image file.
-     */
-    public boolean isSupportMultiImage() {
-        return supportMultiImage;
-    }
-
-    public String getExtension() {
-        return extension;
-    }
-
-    /**
-     * @return a set containing only those {@link ImageType} supporting multiple image.
-     */
-    public static Set<ImageType> valuesSupportingMultipleImage() {
-        Set<ImageType> retSet = EnumSet.noneOf(ImageType.class);
-        for (ImageType current : ImageType.values()) {
-            if (current.isSupportMultiImage()) {
-                retSet.add(current);
-            }
-        }
-        return retSet;
+    public ImageType {
+        requireArg(isNotBlank(mimeType), "The mime type cannot be blank");
+        requireArg(isNotBlank(extension), "The extension cannot be blank");
     }
 }

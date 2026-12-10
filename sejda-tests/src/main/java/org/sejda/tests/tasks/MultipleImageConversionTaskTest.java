@@ -107,7 +107,7 @@ public abstract class MultipleImageConversionTaskTest<T extends AbstractPdfToMul
         testContext.directoryOutputTo(parameters);
         parameters.addSpecificResultFilename("one");
         parameters.addSpecificResultFilename("two");
-        String ext = parameters.getOutputImageType().getExtension();
+        String ext = parameters.getOutputImageType().extension();
         execute(parameters);
         testContext.assertTaskCompleted();
         testContext.assertOutputSize(4).assertOutputContainsFilenames("one." + ext, "two." + ext,

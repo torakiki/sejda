@@ -103,7 +103,7 @@ public class PdfToSingleImageTask<T extends AbstractPdfToSingleImageParameters> 
         executionContext().notifiableTaskMetadata().clearCurrentSource();
 
         parameters.getOutput().accept(outputWriter);
-        LOG.debug("Document converted to {} and saved to {}", parameters.getOutputImageType(), parameters.getOutput());
+        LOG.debug("Document converted to {} and saved to {}", parameters.getOutputImageType().mimeType(), parameters.getOutput());
     }
 
     @Override
