@@ -23,8 +23,8 @@ import org.junit.jupiter.api.Test;
 import org.sejda.model.exception.TaskException;
 import org.sejda.model.exception.TaskIOException;
 import org.sejda.model.image.ImageColorType;
-import org.sejda.model.output.FileTaskOutput;
-import org.sejda.model.parameter.image.PdfToSingleTiffParameters;
+import org.sejda.model.output.FileOrDirectoryTaskOutput;
+import org.sejda.model.parameter.image.PdfToMultipleTiffParameters;
 
 import javax.imageio.ImageIO;
 import java.awt.image.RenderedImage;
@@ -32,6 +32,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -39,24 +40,24 @@ import static org.mockito.Mockito.mock;
 /**
  * @author Andrea Vacondio
  */
-public class TiffMultiImageWriterTest {
-    private TiffMultiImageWriter victim;
+public class TiffImageWriterTest {
+    private TiffImageWriter victim;
 
     @BeforeEach
     public void setUp() {
-        victim = new TiffMultiImageWriter();
+        victim = new TiffImageWriter();
     }
 
     @Test
     public void writeNotOpened() {
-        PdfToSingleTiffParameters params = mock(PdfToSingleTiffParameters.class);
+        PdfToMultipleTiffParameters params = mock(PdfToMultipleTiffParameters.class);
         RenderedImage image = mock(RenderedImage.class);
         assertThrows(TaskException.class, () -> victim.write(image, params));
     }
 
     @Test
     public void supportMultiImage() {
-        assertTrue(victim.supportMultiImage());
+        assertFalse(victim.supportMultiImage());
     }
 
     @Test
@@ -64,8 +65,8 @@ public class TiffMultiImageWriterTest {
         InputStream stream = getClass().getResourceAsStream("/image/test.tiff");
         File destination = File.createTempFile("test", ".tmp");
         destination.deleteOnExit();
-        PdfToSingleTiffParameters params = new PdfToSingleTiffParameters(ImageColorType.GRAY_SCALE);
-        params.setOutput(new FileTaskOutput(destination));
+        PdfToMultipleTiffParameters params = new PdfToMultipleTiffParameters(ImageColorType.GRAY_SCALE);
+        params.setOutput(new FileOrDirectoryTaskOutput(destination));
         RenderedImage image = ImageIO.read(stream);
         victim.openDestination(destination, params);
         victim.write(image, params);

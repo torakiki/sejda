@@ -27,9 +27,9 @@ import org.sejda.model.parameter.image.PdfToSingleTiffParameters;
  * 
  * @author Andrea Vacondio
  */
-public class TiffMultiImageWriter extends MultiImageWriter<PdfToSingleTiffParameters> {
+public class MultipageTiffImageWriter extends MultiImageWriter<PdfToSingleTiffParameters> {
 
-    public TiffMultiImageWriter() {
+    public MultipageTiffImageWriter() {
         super("tiff");
     }
 

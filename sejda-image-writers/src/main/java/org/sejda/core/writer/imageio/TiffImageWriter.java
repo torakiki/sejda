@@ -23,13 +23,13 @@ import javax.imageio.ImageWriteParam;
 import org.sejda.model.parameter.image.PdfToMultipleTiffParameters;
 
 /**
- * Tiff image writer using ImageIO
+ * TIFF image writer using ImageIO and writing one page per file
  * 
  * @author Andrea Vacondio
  */
-public class TiffSingleImageWriter extends SingleImageWriter<PdfToMultipleTiffParameters> {
+public class TiffImageWriter extends SingleImageWriter<PdfToMultipleTiffParameters> {
 
-    public TiffSingleImageWriter() {
+    public TiffImageWriter() {
         super("tiff");
     }
 

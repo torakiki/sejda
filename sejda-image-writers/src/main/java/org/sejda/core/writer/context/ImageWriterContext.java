@@ -21,8 +21,8 @@ package org.sejda.core.writer.context;
 
 import org.sejda.core.writer.imageio.JpegImageWriter;
 import org.sejda.core.writer.imageio.PngImageWriter;
-import org.sejda.core.writer.imageio.TiffMultiImageWriter;
-import org.sejda.core.writer.imageio.TiffSingleImageWriter;
+import org.sejda.core.writer.imageio.MultipageTiffImageWriter;
+import org.sejda.core.writer.imageio.TiffImageWriter;
 import org.sejda.core.writer.model.ImageWriter;
 import org.sejda.model.exception.TaskException;
 import org.sejda.model.exception.TaskExecutionException;
@@ -49,8 +49,8 @@ public final class ImageWriterContext {
     private static final Map<Class<? extends PdfToImageParameters>, Class<? extends ImageWriter<?>>> BUILDERS_REGISTRY = new HashMap<>();
 
     static {
-        BUILDERS_REGISTRY.put(PdfToMultipleTiffParameters.class, TiffSingleImageWriter.class);
-        BUILDERS_REGISTRY.put(PdfToSingleTiffParameters.class, TiffMultiImageWriter.class);
+        BUILDERS_REGISTRY.put(PdfToMultipleTiffParameters.class, TiffImageWriter.class);
+        BUILDERS_REGISTRY.put(PdfToSingleTiffParameters.class, MultipageTiffImageWriter.class);
         BUILDERS_REGISTRY.put(PdfToJpegParameters.class, JpegImageWriter.class);
         BUILDERS_REGISTRY.put(PdfToPngParameters.class, PngImageWriter.class);
     }
