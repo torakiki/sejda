@@ -35,7 +35,7 @@ public class PngImageWriter extends SingleImageWriter<PdfToPngParameters> {
     }
 
     @Override
-    ImageWriteParam newImageWriterParams(PdfToPngParameters params) {
+    protected ImageWriteParam newImageWriterParams(PdfToPngParameters params) {
         return null;
     }
 }

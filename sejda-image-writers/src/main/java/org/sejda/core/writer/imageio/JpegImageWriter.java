@@ -43,7 +43,7 @@ public class JpegImageWriter extends SingleImageWriter<PdfToJpegParameters> {
     }
 
     @Override
-    ImageWriteParam newImageWriterParams(PdfToJpegParameters params) {
+    protected ImageWriteParam newImageWriterParams(PdfToJpegParameters params) {
         JPEGImageWriteParam param = new JPEGImageWriteParam(writer.getLocale());
         param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
         param.setCompressionQuality((float) params.getQuality() / 100);

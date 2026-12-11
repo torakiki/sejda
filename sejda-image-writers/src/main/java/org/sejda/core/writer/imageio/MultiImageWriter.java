@@ -35,12 +35,12 @@ import org.sejda.model.parameter.image.PdfToImageParameters;
  * 
  * @author Andrea Vacondio
  */
-abstract class MultiImageWriter<T extends PdfToImageParameters> extends AbstractImageWriter<T> {
+public abstract class MultiImageWriter<T extends PdfToImageParameters> extends AbstractImageWriter<T> {
 
     private boolean prepared = false;
     private ImageWriteParam imageWriterParams;
 
-    MultiImageWriter(String format) {
+    protected MultiImageWriter(String format) {
         super(format);
         if (!writer.canWriteSequence()) {
             throw new UnsupportedOperationException(

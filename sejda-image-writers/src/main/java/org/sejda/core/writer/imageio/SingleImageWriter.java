@@ -35,9 +35,9 @@ import org.sejda.model.parameter.image.PdfToImageParameters;
  * @author Andrea Vacondio
  *
  */
-abstract class SingleImageWriter<T extends PdfToImageParameters> extends AbstractImageWriter<T> {
+public abstract class SingleImageWriter<T extends PdfToImageParameters> extends AbstractImageWriter<T> {
 
-    SingleImageWriter(String imageFormat) {
+    protected SingleImageWriter(String imageFormat) {
         super(imageFormat);
     }
 

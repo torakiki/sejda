@@ -45,13 +45,16 @@ import org.sejda.model.parameter.image.PdfToImageParameters;
  *            task parameter
  * @author Andrea Vacondio
  */
-abstract class AbstractImageWriter<T extends PdfToImageParameters> implements ImageWriter<T> {
+public abstract class AbstractImageWriter<T extends PdfToImageParameters> implements ImageWriter<T> {
 
     private ImageOutputStream out;
     private OutputStream wrappedOut;
     protected final javax.imageio.ImageWriter writer;
 
-    AbstractImageWriter(String format) {
+    /**
+     * @param format the informal name of the format, used to find the ImageIO writer to adapt
+     */
+    protected AbstractImageWriter(String format) {
         Iterator<javax.imageio.ImageWriter> writers = ImageIO.getImageWritersByFormatName(format);
         if (isNull(writers) || !writers.hasNext()) {
             throw new IllegalArgumentException(
@@ -64,7 +67,7 @@ abstract class AbstractImageWriter<T extends PdfToImageParameters> implements Im
      * @param params
      * @return parameters for the {@link ImageWriter}. Each concrete class has to implement this to provide specific parameters for the adapted writer.
      */
-    abstract ImageWriteParam newImageWriterParams(T params);
+    protected abstract ImageWriteParam newImageWriterParams(T params);
 
     /**
      * @param image
@@ -89,7 +92,10 @@ abstract class AbstractImageWriter<T extends PdfToImageParameters> implements Im
         }
     }
 
-    ImageOutputStream getOutput() {
+    /**
+     * @return the stream of the open destination or null if no destination is open
+     */
+    protected ImageOutputStream getOutput() {
         return out;
     }
 

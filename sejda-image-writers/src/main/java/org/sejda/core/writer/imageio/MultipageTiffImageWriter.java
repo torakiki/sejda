@@ -34,7 +34,7 @@ public class MultipageTiffImageWriter extends MultiImageWriter<PdfToSingleTiffPa
     }
 
     @Override
-    ImageWriteParam newImageWriterParams(PdfToSingleTiffParameters params) {
+    protected ImageWriteParam newImageWriterParams(PdfToSingleTiffParameters params) {
         return TiffImageWriteParams.newImageWriteParam(writer, params);
     }
 }
