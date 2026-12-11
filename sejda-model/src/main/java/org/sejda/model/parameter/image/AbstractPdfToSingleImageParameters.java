@@ -47,7 +47,7 @@ import java.util.Set;
 public abstract class AbstractPdfToSingleImageParameters extends AbstractPdfToImageParameters
         implements PageRangeSelection, PagesSelection, SingleOutputTaskParameters {
 
-    AbstractPdfToSingleImageParameters(ImageColorType outputImageColorType) {
+    protected AbstractPdfToSingleImageParameters(ImageColorType outputImageColorType) {
         super(outputImageColorType);
     }
 

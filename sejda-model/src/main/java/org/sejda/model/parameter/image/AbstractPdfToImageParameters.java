@@ -58,7 +58,7 @@ public abstract class AbstractPdfToImageParameters extends AbstractParameters
         this.source = source;
     }
 
-    AbstractPdfToImageParameters(ImageColorType outputImageColorType) {
+    protected AbstractPdfToImageParameters(ImageColorType outputImageColorType) {
         this.outputImageColorType = outputImageColorType;
     }
 

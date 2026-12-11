@@ -52,7 +52,7 @@ public abstract class AbstractPdfToMultipleImageParameters extends MultiplePdfSo
     @NotNull
     private ImageColorType outputImageColorType;
 
-    AbstractPdfToMultipleImageParameters(ImageColorType outputImageColorType) {
+    protected AbstractPdfToMultipleImageParameters(ImageColorType outputImageColorType) {
         this.outputImageColorType = outputImageColorType;
     }
 
