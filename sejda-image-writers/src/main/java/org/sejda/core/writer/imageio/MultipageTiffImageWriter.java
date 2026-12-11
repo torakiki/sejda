@@ -18,7 +18,10 @@
  */
 package org.sejda.core.writer.imageio;
 
+import java.awt.image.RenderedImage;
+
 import javax.imageio.ImageWriteParam;
+import javax.imageio.metadata.IIOMetadata;
 
 import org.sejda.model.parameter.image.PdfToSingleTiffParameters;
 
@@ -36,5 +39,10 @@ public class MultipageTiffImageWriter extends MultiImageWriter<PdfToSingleTiffPa
     @Override
     protected ImageWriteParam newImageWriterParams(PdfToSingleTiffParameters params) {
         return TiffImageWriteParams.newImageWriteParam(writer, params);
+    }
+
+    @Override
+    public IIOMetadata newImageMetadata(RenderedImage image, PdfToSingleTiffParameters params, ImageWriteParam writerParams) {
+        return TiffImageMetadata.newImageMetadata(writer, image, writerParams, params.getResolutionInDpi());
     }
 }

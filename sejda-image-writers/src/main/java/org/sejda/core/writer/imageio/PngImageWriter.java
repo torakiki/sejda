@@ -18,9 +18,16 @@
  */
 package org.sejda.core.writer.imageio;
 
+import java.awt.image.RenderedImage;
+
+import javax.imageio.ImageTypeSpecifier;
 import javax.imageio.ImageWriteParam;
+import javax.imageio.metadata.IIOMetadata;
+import javax.imageio.metadata.IIOMetadataNode;
 
 import org.sejda.model.parameter.image.PdfToPngParameters;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * png image writer using ImageIO
@@ -30,6 +37,11 @@ import org.sejda.model.parameter.image.PdfToPngParameters;
  */
 public class PngImageWriter extends SingleImageWriter<PdfToPngParameters> {
 
+    private static final Logger LOG = LoggerFactory.getLogger(PngImageWriter.class);
+
+    private static final String NATIVE_METADATA_FORMAT = "javax_imageio_png_1.0";
+    private static final double METERS_PER_INCH = 0.0254;
+
     public PngImageWriter() {
         super("png");
     }
@@ -37,5 +49,24 @@ public class PngImageWriter extends SingleImageWriter<PdfToPngParameters> {
     @Override
     protected ImageWriteParam newImageWriterParams(PdfToPngParameters params) {
         return null;
+    }
+
+    @Override
+    public IIOMetadata newImageMetadata(RenderedImage image, PdfToPngParameters params, ImageWriteParam writerParams) {
+        IIOMetadata metadata = null;
+        try {
+            metadata = writer.getDefaultImageMetadata(new ImageTypeSpecifier(image), writerParams);
+            var pixelsPerMeter = Long.toString(Math.round(params.getResolutionInDpi() / METERS_PER_INCH));
+            var resolution = new IIOMetadataNode("pHYs");
+            resolution.setAttribute("pixelsPerUnitXAxis", pixelsPerMeter);
+            resolution.setAttribute("pixelsPerUnitYAxis", pixelsPerMeter);
+            resolution.setAttribute("unitSpecifier", "meter");
+            var tree = new IIOMetadataNode(NATIVE_METADATA_FORMAT);
+            tree.appendChild(resolution);
+            metadata.mergeTree(NATIVE_METADATA_FORMAT, tree);
+        } catch (Exception e) {
+            LOG.warn("Failed to set DPI for image, metadata manipulation failed", e);
+        }
+        return metadata;
     }
 }

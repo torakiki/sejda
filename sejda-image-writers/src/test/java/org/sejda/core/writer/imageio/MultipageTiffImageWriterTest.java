@@ -26,8 +26,11 @@ import org.sejda.model.exception.TaskIOException;
 import org.sejda.model.image.ImageColorType;
 import org.sejda.model.output.FileTaskOutput;
 import org.sejda.model.parameter.image.PdfToSingleTiffParameters;
+import org.w3c.dom.Element;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 import java.awt.image.RenderedImage;
 import java.io.File;
 import java.io.IOException;
@@ -112,5 +115,32 @@ public class MultipageTiffImageWriterTest {
         RenderedImage result = ImageIO.read(second);
         assertTrue(result.getHeight() > 0);
         assertTrue(result.getWidth() > 0);
+    }
+
+    @Test
+    @DisplayName("The resolution of the parameters is written to every image")
+    public void resolution() throws IOException, TaskIOException {
+        InputStream stream = getClass().getResourceAsStream("/image/test.tiff");
+        File destination = File.createTempFile("test", ".tmp");
+        destination.deleteOnExit();
+        PdfToSingleTiffParameters params = new PdfToSingleTiffParameters(ImageColorType.GRAY_SCALE);
+        params.setOutput(new FileTaskOutput(destination));
+        params.setResolutionInDpi(300);
+        RenderedImage image = ImageIO.read(stream);
+        victim.openDestination(destination, params);
+        victim.write(image, params);
+        victim.write(image, params);
+        victim.closeDestination();
+        victim.close();
+        try (ImageInputStream in = ImageIO.createImageInputStream(destination)) {
+            ImageReader reader = ImageIO.getImageReaders(in).next();
+            reader.setInput(in);
+            assertEquals(2, reader.getNumImages(true));
+            for (int page = 0; page < 2; page++) {
+                Element tree = (Element) reader.getImageMetadata(page).getAsTree("javax_imageio_1.0");
+                Element pixelSize = (Element) tree.getElementsByTagName("HorizontalPixelSize").item(0);
+                assertEquals(300, 25.4 / Double.parseDouble(pixelSize.getAttribute("value")), 0.1);
+            }
+        }
     }
 }
