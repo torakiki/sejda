@@ -71,14 +71,16 @@ abstract class MultiImageWriter<T extends PdfToImageParameters> extends Abstract
 
     @Override
     public void closeDestination() throws TaskIOException {
-        if (nonNull(writer)) {
-            try {
+        try {
+            if (prepared) {
                 writer.endWriteSequence();
-            } catch (IOException e) {
-                throw new TaskIOException("An error occurred while ending write sequence", e);
             }
+        } catch (IOException e) {
+            throw new TaskIOException("An error occurred while ending write sequence", e);
+        } finally {
+            prepared = false;
+            super.closeDestination();
         }
-        super.closeDestination();
     }
 
     @Override

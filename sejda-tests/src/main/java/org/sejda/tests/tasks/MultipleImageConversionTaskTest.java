@@ -19,7 +19,9 @@
  */
 package org.sejda.tests.tasks;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.sejda.model.exception.TaskNonLenientExecutionException;
 import org.sejda.model.image.ImageColorType;
 import org.sejda.model.parameter.image.AbstractPdfToMultipleImageParameters;
 import org.sejda.model.pdf.page.PageRange;
@@ -141,6 +143,60 @@ public abstract class MultipleImageConversionTaskTest<T extends AbstractPdfToMul
                 throw new RuntimeException(e);
             }
         });
+    }
+
+    @Test
+    @DisplayName("A lenient task skips the sources where the page selection matches no page")
+    public void lenientSourceWithNoSelectedPages() throws IOException {
+        AbstractPdfToMultipleImageParameters parameters = getMultipleImageParametersWithoutSource(
+                ImageColorType.GRAY_SCALE);
+        parameters.setLenient(true);
+        parameters.addSource(customInput("pdf/one_page.pdf", "one_page.pdf"));
+        parameters.addSource(customInput("pdf/test-pdf.pdf"));
+        parameters.addPageRange(new PageRange(3, 3));
+        doExecute(parameters, 1);
+        testContext.assertTaskWarning("No page has been selected for conversion from: one_page.pdf");
+    }
+
+    @Test
+    @DisplayName("A task fails when the page selection matches no page of some sources and it's not lenient")
+    public void nonLenientSourceWithNoSelectedPages() throws IOException {
+        AbstractPdfToMultipleImageParameters parameters = getMultipleImageParametersWithoutSource(
+                ImageColorType.GRAY_SCALE);
+        parameters.addSource(customInput("pdf/one_page.pdf", "one_page.pdf"));
+        parameters.addSource(customInput("pdf/test-pdf.pdf"));
+        parameters.addPageRange(new PageRange(3, 3));
+        testContext.directoryOutputTo(parameters);
+        execute(parameters);
+        testContext.assertTaskFailed(TaskNonLenientExecutionException.class);
+    }
+
+    @Test
+    @DisplayName("A lenient task fails with no warning when the page selection matches no page of its only source")
+    public void lenientSingleSourceWithNoSelectedPages() throws IOException {
+        AbstractPdfToMultipleImageParameters parameters = getMultipleImageParametersWithoutSource(
+                ImageColorType.GRAY_SCALE);
+        parameters.setLenient(true);
+        parameters.addSource(customInput("pdf/one_page.pdf", "one_page.pdf"));
+        parameters.addPageRange(new PageRange(3, 3));
+        testContext.directoryOutputTo(parameters);
+        execute(parameters);
+        testContext.assertTaskFailed("No page has been selected for conversion from: one_page.pdf");
+        testContext.assertNoTaskWarnings();
+    }
+
+    @Test
+    @DisplayName("A lenient task fails when the page selection matches no page in any source")
+    public void lenientNoOutput() throws IOException {
+        AbstractPdfToMultipleImageParameters parameters = getMultipleImageParametersWithoutSource(
+                ImageColorType.GRAY_SCALE);
+        parameters.setLenient(true);
+        parameters.addSource(customInput("pdf/one_page.pdf", "one_page.pdf"));
+        parameters.addSource(customInput("pdf/test-pdf.pdf"));
+        parameters.addPageRange(new PageRange(100, 200));
+        testContext.directoryOutputTo(parameters);
+        execute(parameters);
+        testContext.assertTaskFailed("The task didn't generate any output file");
     }
 
     protected void doExecute(AbstractPdfToMultipleImageParameters parameters, int size) throws IOException {

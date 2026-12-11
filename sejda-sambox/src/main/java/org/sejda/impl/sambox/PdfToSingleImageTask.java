@@ -35,8 +35,8 @@ import java.util.Set;
 
 import static org.sejda.commons.util.IOUtils.closeQuietly;
 import static org.sejda.core.notification.dsl.ApplicationEventsNotifier.notifyEvent;
-import static org.sejda.model.util.IOUtils.createTemporaryBuffer;
 import static org.sejda.core.support.io.OutputWriters.newSingleOutputWriter;
+import static org.sejda.model.util.IOUtils.createTemporaryBuffer;
 
 /**
  * SAMBox implementation of a task which converts a pdf document to an image format that supports multiple images into a single image.
@@ -91,6 +91,7 @@ public class PdfToSingleImageTask<T extends AbstractPdfToSingleImageParameters> 
                 BufferedImage pageImage = documentHandler.renderImage(page, parameters.getResolutionInDpi(),
                         parameters.getOutputImageColorType());
                 getWriter().write(pageImage, parameters);
+                executionContext().incrementAndGetOutputDocumentsCounter();
             } catch (TaskException e) {
                 executionContext().assertTaskIsLenient(e);
                 notifyEvent(executionContext().notifiableTaskMetadata())
@@ -100,6 +101,7 @@ public class PdfToSingleImageTask<T extends AbstractPdfToSingleImageParameters> 
             notifyEvent(executionContext().notifiableTaskMetadata()).stepsCompleted(currentStep).outOf(totalSteps);
         }
         getWriter().closeDestination();
+        executionContext().assertHasOutputDocuments("The task didn't generate any output file");
         executionContext().notifiableTaskMetadata().clearCurrentSource();
 
         parameters.getOutput().accept(outputWriter);

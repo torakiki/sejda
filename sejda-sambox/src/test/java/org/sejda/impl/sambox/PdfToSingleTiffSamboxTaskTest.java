@@ -19,6 +19,7 @@
  */
 package org.sejda.impl.sambox;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.sejda.model.image.ImageColorType;
 import org.sejda.model.image.TiffCompressionType;
@@ -99,6 +100,16 @@ public class PdfToSingleTiffSamboxTaskTest extends BaseTaskTest<PdfToSingleTiffP
                 throw new RuntimeException(e);
             }
         });
+    }
+
+    @Test
+    @DisplayName("The task fails when the selected pages are not in the document")
+    public void noPagesConverted() throws IOException {
+        AbstractPdfToSingleImageParameters parameters = getSingleTiffParams();
+        parameters.addPageRange(new PageRange(100, 200));
+        testContext.fileOutputTo(parameters, ".tiff");
+        execute(parameters);
+        testContext.assertTaskFailed("The task didn't generate any output file");
     }
 
     @Override

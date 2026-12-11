@@ -19,6 +19,7 @@
 package org.sejda.core.writer.imageio;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.sejda.model.exception.TaskException;
 import org.sejda.model.exception.TaskIOException;
@@ -32,6 +33,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -72,6 +74,42 @@ public class MultipageTiffImageWriterTest {
         victim.closeDestination();
         victim.close();
         RenderedImage result = ImageIO.read(destination);
+        assertTrue(result.getHeight() > 0);
+        assertTrue(result.getWidth() > 0);
+    }
+
+    @Test
+    @DisplayName("A destination can be closed when no image was written to it")
+    public void closeDestinationWithoutWrites() throws IOException, TaskIOException {
+        File destination = File.createTempFile("test", ".tmp");
+        destination.deleteOnExit();
+        PdfToSingleTiffParameters params = new PdfToSingleTiffParameters(ImageColorType.GRAY_SCALE);
+        params.setOutput(new FileTaskOutput(destination));
+        victim.openDestination(destination, params);
+        victim.closeDestination();
+        victim.close();
+        assertEquals(0, destination.length());
+    }
+
+    @Test
+    @DisplayName("The same writer can write to a second destination")
+    public void writeToASecondDestination() throws IOException, TaskIOException {
+        InputStream stream = getClass().getResourceAsStream("/image/test.tiff");
+        File first = File.createTempFile("test", ".tmp");
+        first.deleteOnExit();
+        File second = File.createTempFile("test", ".tmp");
+        second.deleteOnExit();
+        PdfToSingleTiffParameters params = new PdfToSingleTiffParameters(ImageColorType.GRAY_SCALE);
+        params.setOutput(new FileTaskOutput(first));
+        RenderedImage image = ImageIO.read(stream);
+        victim.openDestination(first, params);
+        victim.write(image, params);
+        victim.closeDestination();
+        victim.openDestination(second, params);
+        victim.write(image, params);
+        victim.closeDestination();
+        victim.close();
+        RenderedImage result = ImageIO.read(second);
         assertTrue(result.getHeight() > 0);
         assertTrue(result.getWidth() > 0);
     }
