@@ -19,13 +19,29 @@
  */
 package org.sejda.core.writer.context;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.sejda.core.writer.imageio.DefaultImageWriterProvider;
+import org.sejda.core.writer.imageio.JpegImageWriter;
+import org.sejda.core.writer.imageio.MultipageTiffImageWriter;
+import org.sejda.core.writer.imageio.PngImageWriter;
+import org.sejda.core.writer.imageio.TiffImageWriter;
+import org.sejda.core.writer.model.ImageWriter;
+import org.sejda.core.writer.model.ImageWriterProvider;
 import org.sejda.model.exception.TaskException;
 import org.sejda.model.image.ImageColorType;
 import org.sejda.model.parameter.image.AbstractPdfToSingleImageParameters;
 import org.sejda.model.parameter.image.PdfToJpegParameters;
+import org.sejda.model.parameter.image.PdfToMultipleTiffParameters;
+import org.sejda.model.parameter.image.PdfToPngParameters;
+import org.sejda.model.parameter.image.PdfToSingleTiffParameters;
 
+import java.util.Map;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 
@@ -38,6 +54,26 @@ public class ImageWriterContextTest {
     public void validParams() throws TaskException {
         assertNotNull(
                 ImageWriterContext.getContext().createImageWriter(new PdfToJpegParameters(ImageColorType.COLOR_RGB)));
+    }
+
+    @Test
+    @DisplayName("The writers of the default provider are found for their parameters")
+    public void defaultProviderWriters() throws TaskException {
+        var context = ImageWriterContext.getContext();
+        assertInstanceOf(JpegImageWriter.class, context.createImageWriter(new PdfToJpegParameters(ImageColorType.COLOR_RGB)));
+        assertInstanceOf(PngImageWriter.class, context.createImageWriter(new PdfToPngParameters(ImageColorType.COLOR_RGB)));
+        assertInstanceOf(TiffImageWriter.class, context.createImageWriter(new PdfToMultipleTiffParameters(ImageColorType.COLOR_RGB)));
+        assertInstanceOf(MultipageTiffImageWriter.class, context.createImageWriter(new PdfToSingleTiffParameters(ImageColorType.COLOR_RGB)));
+    }
+
+    @Test
+    @DisplayName("The writer of the provider with the highest priority is used when more providers have one for the same parameters")
+    public void providersPriority() throws TaskException {
+        ImageWriter<?> writer = mock(ImageWriter.class);
+        ImageWriterProvider provider = () -> Map.of(PdfToJpegParameters.class, () -> writer);
+        var victim = new ImageWriterContext(Stream.of(new DefaultImageWriterProvider(), provider));
+        assertSame(writer, victim.createImageWriter(new PdfToJpegParameters(ImageColorType.COLOR_RGB)));
+        assertInstanceOf(PngImageWriter.class, victim.createImageWriter(new PdfToPngParameters(ImageColorType.COLOR_RGB)));
     }
 
     @Test

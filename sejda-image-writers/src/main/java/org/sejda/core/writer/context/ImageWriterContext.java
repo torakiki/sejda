@@ -19,56 +19,60 @@
  */
 package org.sejda.core.writer.context;
 
-import org.sejda.core.writer.imageio.JpegImageWriter;
-import org.sejda.core.writer.imageio.PngImageWriter;
-import org.sejda.core.writer.imageio.MultipageTiffImageWriter;
-import org.sejda.core.writer.imageio.TiffImageWriter;
 import org.sejda.core.writer.model.ImageWriter;
+import org.sejda.core.writer.model.ImageWriterProvider;
 import org.sejda.model.exception.TaskException;
 import org.sejda.model.exception.TaskExecutionException;
 import org.sejda.model.parameter.image.PdfToImageParameters;
-import org.sejda.model.parameter.image.PdfToJpegParameters;
-import org.sejda.model.parameter.image.PdfToMultipleTiffParameters;
-import org.sejda.model.parameter.image.PdfToPngParameters;
-import org.sejda.model.parameter.image.PdfToSingleTiffParameters;
 
-import java.lang.reflect.InvocationTargetException;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.ServiceLoader;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
+import static java.util.Comparator.comparingInt;
 import static java.util.Objects.isNull;
+import static java.util.stream.Collectors.toMap;
 
 /**
- * Image Writer Context used to get the proper {@link ImageWriter}.
+ * Image Writer Context used to get the proper {@link ImageWriter} among those made available by the {@link ImageWriterProvider}s. If more providers have a
+ * writer for the same parameters class, the one of the provider with the highest priority is used.
  * 
  * @author Andrea Vacondio
  * 
  */
 public final class ImageWriterContext {
 
-    private static final Map<Class<? extends PdfToImageParameters>, Class<? extends ImageWriter<?>>> BUILDERS_REGISTRY = new HashMap<>();
+    private final Map<Class<? extends PdfToImageParameters>, Supplier<ImageWriter<?>>> writers;
 
-    static {
-        BUILDERS_REGISTRY.put(PdfToMultipleTiffParameters.class, TiffImageWriter.class);
-        BUILDERS_REGISTRY.put(PdfToSingleTiffParameters.class, MultipageTiffImageWriter.class);
-        BUILDERS_REGISTRY.put(PdfToJpegParameters.class, JpegImageWriter.class);
-        BUILDERS_REGISTRY.put(PdfToPngParameters.class, PngImageWriter.class);
+    private ImageWriterContext() {
+        this(ServiceLoader.load(ImageWriterProvider.class).stream().map(ServiceLoader.Provider::get));
+    }
+
+    ImageWriterContext(Stream<ImageWriterProvider> providers) {
+        this.writers = providers.sorted(comparingInt(ImageWriterProvider::priority))
+                .flatMap(provider -> provider.writers().entrySet().stream())
+                .collect(toMap(Map.Entry::getKey, Map.Entry::getValue, (first, second) -> first));
     }
 
     public static ImageWriterContext getContext() {
         return ImageContextHolder.IMAGE_WRITER_CONTEXT;
     }
 
+    /**
+     * @return a new writer for the given parameters
+     * @throws TaskException
+     *             if no provider has a writer for the class of the parameters or the writer cannot be created
+     */
     @SuppressWarnings("unchecked")
     public <T extends PdfToImageParameters> ImageWriter<T> createImageWriter(T params) throws TaskException {
-        Class<? extends ImageWriter<?>> writer = BUILDERS_REGISTRY.get(params.getClass());
+        var writer = writers.get(params.getClass());
         if (isNull(writer)) {
             throw new TaskExecutionException(String.format("No suitable ImageWriter found for %s", params));
         }
         try {
-            return ImageWriter.class.cast(writer.getConstructor().newInstance());
-        } catch (NoSuchMethodException | SecurityException | InstantiationException | IllegalAccessException
-                | IllegalArgumentException | InvocationTargetException e) {
+            return (ImageWriter<T>) writer.get();
+        } catch (RuntimeException e) {
             throw new TaskException("Unable to create ImageWriter", e);
         }
     }

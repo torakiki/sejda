@@ -20,6 +20,7 @@
  * @author Andrea Vacondio
  */
 module org.sejda.core.writer {
+    uses org.sejda.core.writer.model.ImageWriterProvider;
     requires java.xml;
     requires org.sejda.commons;
     requires org.slf4j;
@@ -30,4 +31,6 @@ module org.sejda.core.writer {
     exports org.sejda.core.writer.context;
     exports org.sejda.core.writer.imageio;
     exports org.sejda.core.writer.model;
+
+    provides org.sejda.core.writer.model.ImageWriterProvider with org.sejda.core.writer.imageio.DefaultImageWriterProvider;
 }
