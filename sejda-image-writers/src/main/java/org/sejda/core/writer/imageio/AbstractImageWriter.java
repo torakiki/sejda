@@ -93,9 +93,14 @@ abstract class AbstractImageWriter<T extends PdfToImageParameters> implements Im
         return out;
     }
 
+    /**
+     * Disposes the writer, closing the destination if it was left open
+     */
     @Override
     public void close() throws IOException {
-        if (nonNull(writer)) {
+        try {
+            releaseDestination();
+        } finally {
             writer.dispose();
         }
     }
@@ -103,10 +108,19 @@ abstract class AbstractImageWriter<T extends PdfToImageParameters> implements Im
     @Override
     public void closeDestination() throws TaskIOException {
         try {
-            IOUtils.close(getOutput());
-            IOUtils.close(wrappedOut);
+            releaseDestination();
         } catch (IOException e) {
             throw new TaskIOException("Unable to close destination", e);
+        }
+    }
+
+    private void releaseDestination() throws IOException {
+        try {
+            IOUtils.close(out);
+        } finally {
+            IOUtils.close(wrappedOut);
+            out = null;
+            wrappedOut = null;
         }
     }
 

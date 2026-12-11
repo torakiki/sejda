@@ -24,6 +24,7 @@ import org.sejda.core.support.util.RuntimeUtils;
 import org.sejda.impl.sambox.component.DefaultPdfSourceOpener;
 import org.sejda.impl.sambox.component.PDDocumentHandler;
 import org.sejda.model.exception.TaskException;
+import org.sejda.model.exception.TaskIOException;
 import org.sejda.model.input.PdfSource;
 import org.sejda.model.input.PdfSourceOpener;
 import org.sejda.model.parameter.image.AbstractPdfToMultipleImageParameters;
@@ -104,9 +105,7 @@ public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParamete
                             BufferedImage pageImage = documentHandler.renderImage(currentPage,
                                     parameters.getResolutionInDpi(), parameters.getOutputImageColorType());
 
-                            getWriter().openDestination(tmpFile, parameters);
-                            getWriter().write(pageImage, parameters);
-                            getWriter().closeDestination();
+                            write(pageImage, tmpFile, parameters);
 
                             String outName = ofNullable(parameters.getSpecificResultFilename(fileNumber,
                                     "." + parameters.getOutputImageType().extension())).orElseGet(
@@ -133,6 +132,15 @@ public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParamete
 
         parameters.getOutput().accept(outputWriter);
         LOG.debug("Documents converted to {} and saved to {}", parameters.getOutputImageType().mimeType(), parameters.getOutput());
+    }
+
+    private void write(BufferedImage image, File destination, T parameters) throws TaskIOException {
+        try {
+            getWriter().openDestination(destination, parameters);
+            getWriter().write(image, parameters);
+        } finally {
+            getWriter().closeDestination();
+        }
     }
 
     @Override

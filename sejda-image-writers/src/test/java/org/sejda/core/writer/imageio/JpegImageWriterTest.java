@@ -19,7 +19,9 @@
 package org.sejda.core.writer.imageio;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.sejda.model.encryption.EncryptionAtRestPolicy;
 import org.sejda.model.exception.TaskException;
 import org.sejda.model.exception.TaskIOException;
 import org.sejda.model.image.ImageColorType;
@@ -32,12 +34,16 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.sejda.tests.TestUtils.getEncryptionAtRestPolicy;
 
 /**
@@ -106,5 +112,21 @@ public class JpegImageWriterTest {
         RenderedImage result = ImageIO.read(getEncryptionAtRestPolicy().decrypt(new FileInputStream(destination)));
         assertTrue(result.getHeight() > 0);
         assertTrue(result.getWidth() > 0);
+    }
+
+    @Test
+    @DisplayName("Closing the writer closes the stream of a destination that was left open")
+    public void closeReleasesDestinationLeftOpen() throws IOException, TaskIOException {
+        File destination = File.createTempFile("test", ".tmp");
+        destination.deleteOnExit();
+        OutputStream destinationStream = mock(OutputStream.class);
+        EncryptionAtRestPolicy policy = mock(EncryptionAtRestPolicy.class);
+        when(policy.encrypt(any())).thenReturn(destinationStream);
+        PdfToJpegParameters params = new PdfToJpegParameters(ImageColorType.GRAY_SCALE);
+        params.setOutput(new FileOrDirectoryTaskOutput(destination));
+        params.getOutput().setEncryptionAtRestPolicy(policy);
+        victim.openDestination(destination, params);
+        victim.close();
+        verify(destinationStream).close();
     }
 }
