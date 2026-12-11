@@ -25,6 +25,7 @@ import org.sejda.impl.sambox.component.PDDocumentHandler;
 import org.sejda.impl.sambox.component.PagesExtractor;
 import org.sejda.impl.sambox.component.optimization.OptimizationRuler;
 import org.sejda.model.exception.TaskException;
+import org.sejda.model.exception.TaskExecutionException;
 import org.sejda.model.input.PdfSource;
 import org.sejda.model.input.PdfSourceOpener;
 import org.sejda.model.parameter.ExtractPagesParameters;
@@ -81,9 +82,7 @@ public class ExtractPagesTask extends BaseTask<ExtractPagesParameters> {
 
             Set<Integer> pages = parameters.getPages(sourceDocumentHandler.getNumberOfPages());
             if (pages == null || pages.isEmpty()) {
-                executionContext().assertTaskIsLenient(noPagesErrorMessage(source, parameters));
-                notifyEvent(executionContext().notifiableTaskMetadata()).taskWarning(
-                        noPagesErrorMessage(source, parameters));
+                onNoPagesSelected(source, parameters);
             } else {
                 LOG.debug("Extracting pages from {}, one file per range is '{}' ", source,
                         parameters.isSeparateFileForEachRange());
@@ -122,12 +121,11 @@ public class ExtractPagesTask extends BaseTask<ExtractPagesParameters> {
                     }
                 }
             }
-
-            executionContext().assertHasOutputDocuments("The task didn't generate any output file");
             closeQuietly(sourceDocumentHandler);
             notifyEvent(executionContext().notifiableTaskMetadata()).stepsCompleted(++currentStep).outOf(totalSteps);
         }
         executionContext().notifiableTaskMetadata().clearCurrentSource();
+        executionContext().assertHasOutputDocuments("The task didn't generate any output file");
         parameters.getOutput().accept(outputWriter);
         LOG.debug("Pages extracted and written to {}", parameters.getOutput());
     }
@@ -139,6 +137,20 @@ public class ExtractPagesTask extends BaseTask<ExtractPagesParameters> {
 
     private void closeResource() {
         closeQuietly(sourceDocumentHandler);
+    }
+
+    /**
+     * A lenient task can skip a source with no selected pages only if there are other sources that could generate an output, otherwise the task fails
+     */
+    private void onNoPagesSelected(PdfSource<?> source, ExtractPagesParameters parameters)
+            throws TaskExecutionException {
+        var message = noPagesErrorMessage(source, parameters);
+        if (parameters.getSourceList().size() > 1) {
+            executionContext().assertTaskIsLenient(message);
+            notifyEvent(executionContext().notifiableTaskMetadata()).taskWarning(message);
+        } else {
+            throw new TaskExecutionException(message);
+        }
     }
 
     private String noPagesErrorMessage(PdfSource<?> source, ExtractPagesParameters parameters) {

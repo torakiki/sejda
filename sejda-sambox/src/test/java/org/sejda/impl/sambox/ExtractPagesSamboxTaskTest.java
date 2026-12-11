@@ -20,6 +20,7 @@
 package org.sejda.impl.sambox;
 
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.sejda.model.exception.TaskNonLenientExecutionException;
 import org.sejda.model.optimization.OptimizationPolicy;
@@ -399,6 +400,38 @@ public class ExtractPagesSamboxTaskTest extends BaseTaskTest<ExtractPagesParamet
         testContext.directoryOutputTo(parameters);
         execute(parameters);
         testContext.assertTaskFailed("The task didn't generate any output file");
+    }
+
+    @Test
+    @DisplayName("A lenient task skips the sources where the page selection matches no page, whatever their position")
+    public void extractPagesBatchLenientFirstSourceWithNoPages() throws IOException {
+        parameters = new ExtractPagesParameters();
+        parameters.setLenient(true);
+        parameters.addPageRange(new PageRange(3, 3));
+        parameters.addSource(customInput("pdf/one_page.pdf", "one_page.pdf"));
+        parameters.addSource(customInput("pdf/test-pdf.pdf"));
+        parameters.setExistingOutputPolicy(ExistingOutputPolicy.OVERWRITE);
+
+        testContext.directoryOutputTo(parameters);
+        execute(parameters);
+        testContext.assertTaskCompleted();
+        testContext.assertOutputSize(1);
+        testContext.assertTaskWarning("No page has been selected for extraction from: one_page.pdf");
+    }
+
+    @Test
+    @DisplayName("A lenient task fails with no warning when the page selection matches no page of its only source")
+    public void extractPagesLenientSingleSourceWithNoPages() throws IOException {
+        parameters = new ExtractPagesParameters();
+        parameters.setLenient(true);
+        parameters.addPageRange(new PageRange(3, 3));
+        parameters.addSource(customInput("pdf/one_page.pdf", "one_page.pdf"));
+        parameters.setExistingOutputPolicy(ExistingOutputPolicy.OVERWRITE);
+
+        testContext.directoryOutputTo(parameters);
+        execute(parameters);
+        testContext.assertTaskFailed("No page has been selected for extraction from: one_page.pdf");
+        testContext.assertNoTaskWarnings();
     }
 
     @Test

@@ -24,6 +24,7 @@ import org.sejda.core.support.util.RuntimeUtils;
 import org.sejda.impl.sambox.component.DefaultPdfSourceOpener;
 import org.sejda.impl.sambox.component.PDDocumentHandler;
 import org.sejda.model.exception.TaskException;
+import org.sejda.model.exception.TaskExecutionException;
 import org.sejda.model.exception.TaskIOException;
 import org.sejda.model.input.PdfSource;
 import org.sejda.model.input.PdfSourceOpener;
@@ -47,11 +48,10 @@ import static org.sejda.model.util.IOUtils.createTemporaryBuffer;
 
 /**
  * SAMBox implementation of a task which converts a pdf document to a collection of images, one image per page.
- * 
- * @param <T>
- *            the type of parameters.
+ *
+ * @param <T> the type of parameters.
  * @author Andrea Vacondio
- * 
+ *
  */
 public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParameters> extends BasePdfToImageTask<T> {
 
@@ -80,11 +80,13 @@ public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParamete
                 executionContext().notifiableTaskMetadata().setCurrentSource(source);
                 documentHandler = source.open(sourceOpener);
 
-                Set<Integer> requestedPages = parameters.getPages(documentHandler.getNumberOfPages());
-                if (!requestedPages.isEmpty()) {
-                    LOG.trace("Found {} pages to convert", totalSteps);
+                Set<Integer> pages = parameters.getPages(documentHandler.getNumberOfPages());
+                if (pages == null || pages.isEmpty()) {
+                    onNoPagesSelected(source, parameters);
+                } else {
+                    LOG.trace("Found {} pages to convert", pages.size());
 
-                    for (int currentPage : requestedPages) {
+                    for (int currentPage : pages) {
 
                         if (Boolean.getBoolean(Sejda.PERFORM_MEMORY_OPTIMIZATIONS_PROPERTY_NAME)) {
                             int percentageMemoryUsed = RuntimeUtils.getPercentageMemoryUsed();
@@ -97,7 +99,6 @@ public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParamete
                         }
 
                         File tmpFile = createTemporaryBuffer();
-                        int fileNumber = executionContext().incrementAndGetOutputDocumentsCounter();
                         LOG.debug("Created output temporary buffer {} ", tmpFile);
 
                         try {
@@ -107,12 +108,12 @@ public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParamete
 
                             write(pageImage, tmpFile, parameters);
 
+                            int fileNumber = executionContext().incrementAndGetOutputDocumentsCounter();
                             String outName = ofNullable(parameters.getSpecificResultFilename(fileNumber,
                                     "." + parameters.getOutputImageType().extension())).orElseGet(
                                     () -> nameGenerator(parameters.getOutputPrefix()).generate(
-                                            nameRequest(parameters.getOutputImageType().extension()).page(
-                                                            currentPage).originalName(source.getName())
-                                                    .fileNumber(fileNumber)));
+                                            nameRequest(parameters.getOutputImageType().extension()).page(currentPage)
+                                                    .originalName(source.getName()).fileNumber(fileNumber)));
                             outputWriter.addOutput(file(tmpFile).name(outName));
                         } catch (TaskException e) {
                             executionContext().assertTaskIsLenient(e);
@@ -120,8 +121,6 @@ public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParamete
                                     String.format("Page %d was skipped, could not be converted", currentPage), e);
                         }
                     }
-                } else {
-                    throw new TaskException("No pages converted");
                 }
             } finally {
                 closeQuietly(documentHandler);
@@ -129,9 +128,24 @@ public class PdfToMultipleImageTask<T extends AbstractPdfToMultipleImageParamete
             notifyEvent(executionContext().notifiableTaskMetadata()).stepsCompleted(currentStep).outOf(totalSteps);
         }
         executionContext().notifiableTaskMetadata().clearCurrentSource();
+        executionContext().assertHasOutputDocuments("The task didn't generate any output file");
 
         parameters.getOutput().accept(outputWriter);
-        LOG.debug("Documents converted to {} and saved to {}", parameters.getOutputImageType().mimeType(), parameters.getOutput());
+        LOG.debug("Documents converted to {} and saved to {}", parameters.getOutputImageType().mimeType(),
+                parameters.getOutput());
+    }
+
+    /**
+     * A lenient task can skip a source with no selected pages only if there are other sources that could generate an output, otherwise the task fails
+     */
+    private void onNoPagesSelected(PdfSource<?> source, T parameters) throws TaskExecutionException {
+        var message = String.format("No page has been selected for conversion from: %s", source.getName());
+        if (parameters.getSourceList().size() > 1) {
+            executionContext().assertTaskIsLenient(message);
+            notifyEvent(executionContext().notifiableTaskMetadata()).taskWarning(message);
+        } else {
+            throw new TaskExecutionException(message);
+        }
     }
 
     private void write(BufferedImage image, File destination, T parameters) throws TaskIOException {

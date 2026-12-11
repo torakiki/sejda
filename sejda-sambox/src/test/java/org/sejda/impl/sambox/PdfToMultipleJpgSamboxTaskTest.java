@@ -60,7 +60,7 @@ public class PdfToMultipleJpgSamboxTaskTest extends MultipleImageConversionTaskT
 
         testContext.listenForTaskFailure();
         execute(parameters);
-        testContext.assertTaskFailed("No pages converted");
+        testContext.assertTaskFailed("No page has been selected for conversion from: ");
     }
 
     @Override
