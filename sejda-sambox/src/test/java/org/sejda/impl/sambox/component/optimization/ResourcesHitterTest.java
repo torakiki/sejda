@@ -23,6 +23,7 @@ import org.sejda.impl.sambox.component.ReadOnlyFilteredCOSStream;
 import org.sejda.io.SeekableSources;
 import org.sejda.sambox.cos.COSDictionary;
 import org.sejda.sambox.cos.COSName;
+import org.sejda.sambox.cos.COSStream;
 import org.sejda.sambox.input.PDFParser;
 import org.sejda.sambox.pdmodel.PDDocument;
 import org.sejda.sambox.pdmodel.PDPage;
@@ -31,9 +32,13 @@ import org.sejda.sambox.pdmodel.graphics.form.PDFormXObject;
 import org.sejda.sambox.pdmodel.interactive.annotation.PDAnnotation;
 import org.sejda.sambox.pdmodel.interactive.annotation.PDAppearanceDictionary;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -165,6 +170,57 @@ public class ResourcesHitterTest {
                             .getDictionaryObject(COSName.getPDFName("gs1"), InUseDictionary.class),
                     "Hitter should not hit unused extgstate");
 
+        }
+    }
+
+    @Test
+    public void streamUsedAsFontAndAsXObjectKeepsItsData() throws IOException {
+        // found in documents that use the same object number twice, a font resource ends up pointing to the form xobject
+        byte[] formContent = "0 0 10 10 re f".getBytes(StandardCharsets.US_ASCII);
+        COSName name = COSName.getPDFName("R1");
+        ByteArrayOutputStream original = new ByteArrayOutputStream();
+        try (PDDocument document = new PDDocument()) {
+            COSStream form = new COSStream();
+            form.setItem(COSName.TYPE, COSName.XOBJECT);
+            form.setItem(COSName.SUBTYPE, COSName.FORM);
+            form.setItem(COSName.BBOX, new PDRectangle(0, 0, 10, 10));
+            try (OutputStream out = form.createUnfilteredStream()) {
+                out.write(formContent);
+            }
+            COSStream contents = new COSStream();
+            try (OutputStream out = contents.createUnfilteredStream()) {
+                out.write("/R1 Do /R1 gs BT /R1 12 Tf (a) Tj ET".getBytes(StandardCharsets.US_ASCII));
+            }
+            COSDictionary resources = new COSDictionary();
+            for (COSName type : List.of(COSName.FONT, COSName.EXT_G_STATE, COSName.XOBJECT)) {
+                COSDictionary ofType = new COSDictionary();
+                ofType.setItem(name, form);
+                resources.setItem(type, ofType);
+            }
+            PDPage page = new PDPage();
+            page.getCOSObject().setItem(COSName.RESOURCES, resources);
+            page.getCOSObject().setItem(COSName.CONTENTS, contents);
+            document.addPage(page);
+            document.writeTo(original);
+        }
+
+        ByteArrayOutputStream processed = new ByteArrayOutputStream();
+        try (PDDocument document = PDFParser.parse(
+                SeekableSources.inMemorySeekableSourceFrom(original.toByteArray()))) {
+            document.getPages().forEach(victim::accept);
+            new ResourceDictionaryCleaner().accept(document);
+            document.writeTo(processed);
+        }
+
+        try (PDDocument document = PDFParser.parse(
+                SeekableSources.inMemorySeekableSourceFrom(processed.toByteArray()))) {
+            COSDictionary resources = document.getPage(0).getResources().getCOSObject();
+            for (COSName type : List.of(COSName.XOBJECT, COSName.FONT, COSName.EXT_G_STATE)) {
+                COSStream stream = resources.getDictionaryObject(type, COSDictionary.class)
+                        .getDictionaryObject(name, COSStream.class);
+                assertNotNull(stream, type.getName() + " resource should still be the stream");
+                assertArrayEquals(formContent, stream.getUnfilteredStream().readAllBytes());
+            }
         }
     }
 

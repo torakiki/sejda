@@ -115,7 +115,9 @@ public class ResourceDictionaryCleaner implements Consumer<PDDocument> {
     private void cleanUnused(Stream<COSDictionary> resources, COSName type) {
         resources.forEach(f -> {
             Set<COSName> toRemove = f.entrySet().stream()
-                    .filter(e -> !(e.getValue().getCOSObject() instanceof InUseDictionary)).map(Entry::getKey)
+                    .filter(e -> !(e.getValue().getCOSObject() instanceof InUseDictionary))
+                    // streams are never wrapped by the hitter, we cannot tell if they are used
+                    .filter(e -> !(e.getValue().getCOSObject() instanceof COSStream)).map(Entry::getKey)
                     .collect(toSet());
             LOG.trace("Removing {} unused {}", toRemove.size(), type.getName());
             toRemove.forEach(f::removeItem);

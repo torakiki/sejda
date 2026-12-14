@@ -148,7 +148,12 @@ public class ResourcesHitter extends ContentStreamProcessor {
                         .orElseThrow(() -> new MissingResourceException(
                                 "Font resource '" + fontName.getName() + "' missing or unexpected type"));
 
-                if (!(fontDictionary instanceof InUseDictionary)) {
+                if (fontDictionary instanceof COSStream) {
+                    // A stream is not a font (found in documents where the same object number is used for a font and for a form
+                    // xobject). We leave it where it is: an InUseDictionary keeps the id of what it wraps but is written as a
+                    // dictionary without the stream data, and it would be written in place of the stream wherever that is used.
+                    LOG.warn("Font resource '{}' is a stream, left as it is", fontName.getName());
+                } else if (!(fontDictionary instanceof InUseDictionary)) {
 
                     // we wrap the existing so we can identify it later as "in use" and already processed
                     if (fontDictionary.hasId()) {
@@ -219,7 +224,10 @@ public class ResourcesHitter extends ContentStreamProcessor {
                     new PDExtendedGraphicsState(gsDictionary).copyIntoGraphicsState(getContext().getGraphicsState());
                     if (!(gsDictionary instanceof InUseDictionary)) {
                         // we wrap the existing so we can identify it later as "in use" and already processed
-                        if (gsDictionary.hasId()) {
+                        if (gsDictionary instanceof COSStream) {
+                            // same as for fonts, wrapping a stream would lose its data wherever the stream is used
+                            LOG.warn("Graphic state resource '{}' is a stream, left as it is", gsName.getName());
+                        } else if (gsDictionary.hasId()) {
                             LOG.trace("Hit ExtGState with name {} id {}", gsName.getName(), gsDictionary.id());
                             // we wrap reuse the InUseFont if we hit it before
                             states.get().setItem(gsName, ofNullable(hitGSById.get(gsDictionary.id())).orElseGet(() -> {
