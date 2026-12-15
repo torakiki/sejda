@@ -34,6 +34,10 @@ import org.slf4j.LoggerFactory;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.DataBufferInt;
+import java.awt.image.SinglePixelPackedSampleModel;
+import java.awt.image.WritableRaster;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -90,8 +94,18 @@ public class PixelCompareUtils {
             for (int i = 0; i < numOfPages; i++) {
                 LOG.info("Comparing page " + (i + 1));
 
-                BufferedImage p1 = resizeTo(takeScreenshotOf(actual, i), 1024);
-                BufferedImage p2 = resizeTo(takeScreenshotOf(expected, i), 1024);
+                BufferedImage actualPage = takeScreenshotOf(actual, i);
+                BufferedImage expectedPage = takeScreenshotOf(expected, i);
+                if (samePixels(actualPage, expectedPage)) {
+                    // the usual case. Same pixels give the same resized images, which always match
+                    continue;
+                }
+                BufferedImage p1 = resizeTo(actualPage, 1024);
+                BufferedImage p2 = resizeTo(expectedPage, 1024);
+                if (isSimilar(p1, p2, this.percentSimilarityThreshold)) {
+                    continue;
+                }
+                // not similar, or we could not tell: the image comparison library has the last word
                 ImageComparisonResult comparisonResult = new ImageComparison(p1, p2).compareImages();
                 if(ImageComparisonState.MATCH != comparisonResult.getImageComparisonState()) {
                     double percentSimilarity = 100 - comparisonResult.getDifferencePercent();
@@ -147,6 +161,90 @@ public class PixelCompareUtils {
     public static BufferedImage takeScreenshotOf(PDDocument doc, int pageIndex) throws IOException {
         PDFRenderer pdfRenderer = new PDFRenderer(doc);
         return pdfRenderer.renderImageWithDPI(pageIndex, 150);
+    }
+
+    // what the image comparison library uses with its default pixel tolerance level of 0.1: two pixels are different
+    // when the square of the distance of their colors is over this
+    private static final double DIFFERENCE_CONSTANT = Math.pow(0.1 * Math.sqrt(Math.pow(255, 2) * 3), 2);
+
+    /**
+     * @return true if the two images have the same size and the same pixels
+     */
+    static boolean samePixels(BufferedImage first, BufferedImage second) {
+        if (first.getWidth() != second.getWidth() || first.getHeight() != second.getHeight()) {
+            return false;
+        }
+        int[] firstPixels = pixels(first);
+        int[] secondPixels = pixels(second);
+        // without alpha, the high byte is not part of the pixel
+        int mask = (first.getColorModel().hasAlpha() || second.getColorModel().hasAlpha()) ? 0xffffffff : 0x00ffffff;
+        for (int i = 0; i < firstPixels.length; i++) {
+            if (((firstPixels[i] ^ secondPixels[i]) & mask) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Same outcome as comparing the two images with the image comparison library (default settings) and then
+     * checking the similarity against the threshold, when the outcome is that they are similar. Much faster than
+     * the library, which for every pixel creates a Point, runs a stream on its empty list of excluded areas and reads
+     * the pixel on its own from the image, and does the last one again for the difference percent.
+     *
+     * @return true if the images are similar, false if they are not or if we cannot tell (different sizes)
+     */
+    static boolean isSimilar(BufferedImage first, BufferedImage second, double percentSimilarityThreshold) {
+        if (first.getWidth() != second.getWidth() || first.getHeight() != second.getHeight()) {
+            return false;
+        }
+        int[] firstPixels = pixels(first);
+        int[] secondPixels = pixels(second);
+        long differentPixels = 0;
+        long diff = 0;
+        for (int i = 0; i < firstPixels.length; i++) {
+            int rgb1 = firstPixels[i];
+            int rgb2 = secondPixels[i];
+            if (((rgb1 ^ rgb2) & 0xffffff) != 0) {
+                int red = ((rgb1 >> 16) & 0xff) - ((rgb2 >> 16) & 0xff);
+                int green = ((rgb1 >> 8) & 0xff) - ((rgb2 >> 8) & 0xff);
+                int blue = (rgb1 & 0xff) - (rgb2 & 0xff);
+                if (red * red + green * green + blue * blue > DIFFERENCE_CONSTANT) {
+                    differentPixels++;
+                }
+                diff += Math.abs(red) + Math.abs(green) + Math.abs(blue);
+            }
+        }
+        if (differentPixels == 0) {
+            // a match for the library
+            return true;
+        }
+        // the difference percent of the library, and the similarity we get from it
+        long maxDiff = 3L * 255 * first.getWidth() * first.getHeight();
+        float differencePercent = (float) (100.0 * diff / maxDiff);
+        double percentSimilarity = 100 - differencePercent;
+        return percentSimilarity >= percentSimilarityThreshold;
+    }
+
+    /**
+     * @return the pixels of the image as BufferedImage.getRGB returns them, except for the high byte of the pixels of
+     * an image without alpha, which can have any value. Rendered pages are TYPE_INT_RGB: we return their own array of
+     * pixels, where getRGB would go through the color model for each of the 2 million pixels of a page.
+     */
+    private static int[] pixels(BufferedImage image) {
+        int type = image.getType();
+        if (type == BufferedImage.TYPE_INT_RGB || type == BufferedImage.TYPE_INT_ARGB) {
+            WritableRaster raster = image.getRaster();
+            DataBuffer buffer = raster.getDataBuffer();
+            if (buffer instanceof DataBufferInt && buffer.getNumBanks() == 1 && buffer.getOffset() == 0
+                    && buffer.getSize() == image.getWidth() * image.getHeight() && raster.getParent() == null
+                    && raster.getSampleModel() instanceof SinglePixelPackedSampleModel
+                    && ((SinglePixelPackedSampleModel) raster.getSampleModel()).getScanlineStride()
+                    == image.getWidth()) {
+                return ((DataBufferInt) buffer).getData();
+            }
+        }
+        return image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth());
     }
 
     private static BufferedImage resizeTo(BufferedImage image, int width) throws IOException {
