@@ -39,9 +39,12 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.sejda.impl.sambox.util.TestUtils.getTestDoc;
 import static org.sejda.tests.TestUtils.assertPageText;
+import static org.sejda.tests.TestUtils.assertPageTextExact;
 
 public class PageTextWriterTest {
 
@@ -122,5 +125,88 @@ public class PageTextWriterTest {
             xs.add(Double.parseDouble(matcher.group(1)));
         }
         return xs;
+    }
+
+    // hindi: ह ि न ् द ी
+    private static final String HINDI = "हिन्दी";
+
+    private static String contentOf(PDPage page) throws IOException {
+        return new String(page.getContents().readAllBytes(), StandardCharsets.ISO_8859_1);
+    }
+
+    @Test
+    public void complexScriptsAreShaped() throws TaskException, IOException {
+        PDDocument doc = new PDDocument();
+        PDPage page = new PDPage();
+        doc.addPage(page);
+        new PageTextWriter(doc).write(page, new Point(10, 10), "abc " + HINDI + " def", helvetica, 10d,
+                PageTextWriter.toPDColor(Color.RED), RenderingMode.FILL, false);
+
+        String content = contentOf(page);
+        // glyphs shown by id, the word marked with the text it stands for
+        assertTrue(content.contains("/Span <</ActualText <FEFF0939093F0928094D09260940>>> BDC"), content);
+        assertTrue(content.contains("] TJ"), content);
+        assertTrue(content.contains("(abc ) Tj"), content);
+        assertTrue(content.contains("(def) Tj"), content);
+
+        // abc, hindi, space, def: each where the previous one ended, the hindi word as wide as it is shaped
+        List<Double> xs = textMatrixXs(page);
+        assertEquals(4, xs.size());
+        PDFont fallback = FontUtils.findFontFor(doc, HINDI);
+        double abc = helvetica.getStringWidth("abc ") / 100;
+        double hindi = FontUtils.shape(HINDI, fallback).getWidth() / 100;
+        assertEquals(10 + abc, xs.get(1), 0.001);
+        assertEquals(10 + abc + hindi, xs.get(2), 0.001);
+        assertTrue(hindi < fallback.getStringWidth(HINDI) / 100);
+    }
+
+    @Test
+    public void complexScriptsUnshapedWhenThereIsNoShaper() throws TaskException, IOException {
+        org.sejda.impl.sambox.component.shaping.TextShapers.set(null);
+        try {
+            PDDocument doc = new PDDocument();
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            new PageTextWriter(doc).write(page, new Point(10, 10), HINDI, helvetica, 10d,
+                    PageTextWriter.toPDColor(Color.RED), RenderingMode.FILL, false);
+
+            String content = contentOf(page);
+            assertFalse(content.contains("ActualText"), content);
+            assertTrue(content.contains(" Tj"), content);
+        } finally {
+            org.sejda.impl.sambox.component.shaping.TextShapers.set(
+                    org.sejda.impl.sambox.component.shaping.TextShapers.configured());
+        }
+    }
+
+    @Test
+    public void stringWidthOfComplexScriptsIsTheShapedWidth() throws TaskException {
+        PDDocument doc = new PDDocument();
+        int shaped = new PageTextWriter(doc).getStringWidth(HINDI, helvetica, 100f);
+        org.sejda.impl.sambox.component.shaping.TextShapers.set(null);
+        try {
+            int unshaped = new PageTextWriter(doc).getStringWidth(HINDI, helvetica, 100f);
+            assertTrue(shaped < unshaped, shaped + " < " + unshaped);
+        } finally {
+            org.sejda.impl.sambox.component.shaping.TextShapers.set(
+                    org.sejda.impl.sambox.component.shaping.TextShapers.configured());
+        }
+    }
+
+    @Test
+    public void shapedTextCanBeReadBackAfterSaving() throws TaskException, IOException {
+        // ksha: one glyph for 3 characters, that no character maps to
+        String ksha = "\u0915\u094D\u0937";
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            new PageTextWriter(doc).write(page, new Point(10, 10), ksha, helvetica, 10d, Color.BLACK);
+            doc.writeTo(out);
+        }
+        try (PDDocument doc = org.sejda.sambox.input.PDFParser.parse(
+                org.sejda.io.SeekableSources.inMemorySeekableSourceFrom(out.toByteArray()))) {
+            assertPageTextExact(doc.getPage(0), ksha + "\n");
+        }
     }
 }

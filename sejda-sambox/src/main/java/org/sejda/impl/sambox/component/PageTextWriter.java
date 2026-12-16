@@ -31,6 +31,7 @@ import org.sejda.sambox.pdmodel.PDPageContentStream.AppendMode;
 import org.sejda.sambox.pdmodel.common.PDRectangle;
 import org.sejda.sambox.pdmodel.font.PDFont;
 import org.sejda.sambox.pdmodel.font.PDType1Font;
+import org.sejda.sambox.pdmodel.font.shaping.ShapedText;
 import org.sejda.sambox.pdmodel.graphics.color.PDColor;
 import org.sejda.sambox.pdmodel.graphics.color.PDDeviceRGB;
 import org.sejda.sambox.pdmodel.graphics.state.RenderingMode;
@@ -80,7 +81,9 @@ public class PageTextWriter {
             for (TextWithFont stringAndFont : resolvedStringsToFonts) {
                 String s = stringAndFont.getText();
                 PDFont f = stringAndFont.getFont();
-                stringWidth += f.getStringWidth(s) * fontSize.floatValue() / 1000f;
+                ShapedText shaped = FontUtils.shape(s, f);
+                stringWidth += (nonNull(shaped) ? shaped.getWidth() : f.getStringWidth(s)) * fontSize.floatValue()
+                        / 1000f;
             }
 
             PDRectangle pageSize = page.getCropBox().rotate(page.getRotation());
@@ -226,7 +229,13 @@ public class PageTextWriter {
                         contentStream.setTextMatrix(textMatrix);
 
                         LOG.trace("Text position {}", resolvedPosition);
-                        contentStream.showText(textFragment);
+                        // complex scripts (eg: devanagari) are written as the glyphs their shaping gives
+                        ShapedText shaped = FontUtils.shape(textFragment, resolvedFont);
+                        if (nonNull(shaped)) {
+                            contentStream.showShapedText(shaped);
+                        } else {
+                            contentStream.showText(textFragment);
+                        }
 
                         double textWidth = FontUtils.getSimpleStringWidth(textFragment, resolvedFont, fontSize);
 

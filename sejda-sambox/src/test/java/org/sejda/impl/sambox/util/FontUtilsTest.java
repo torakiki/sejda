@@ -45,6 +45,7 @@ import org.sejda.sambox.pdmodel.font.PDCIDFontType2;
 import org.sejda.sambox.pdmodel.font.PDFont;
 import org.sejda.sambox.pdmodel.font.PDType0Font;
 import org.sejda.sambox.pdmodel.font.PDType1Font;
+import org.sejda.sambox.pdmodel.font.shaping.ComplexScripts;
 import org.sejda.sambox.pdmodel.graphics.form.PDFormXObject;
 
 import java.awt.Color;
@@ -226,14 +227,31 @@ public class FontUtilsTest {
                 // position
                 String text = new PdfTextExtractorByArea().extractTextFromArea(doc2.getPage(0),
                         new Rectangle(0, 0, 1000, 200));
-                assertEquals(noWhitespace(str), noWhitespace(text));
+                assertReadBack(str, text);
                 
                 // footer
                 String text2 = new PdfTextExtractorByArea().extractTextFromArea(doc2.getPage(0),
                         new Rectangle(200, 0, 1000, 1000));
-                assertEquals(noWhitespace(str), noWhitespace(text));
+                assertReadBack(str, text);
             }
         }
+    }
+
+    // Text of complex scripts is shaped: it reads back in the order its glyphs are drawn (eg: a vowel sign drawn
+    // before its consonant comes first), so for these only that the same characters come back is checked
+    private void assertReadBack(String written, String read) {
+        if (ComplexScripts.requiresShaping(written)) {
+            // a mark that has no letter to go on is drawn on a dotted circle, as browsers do
+            assertEquals(sorted(noWhitespace(written)), sorted(noWhitespace(read).replace("\u25CC", "")));
+        } else {
+            assertEquals(noWhitespace(written), noWhitespace(read));
+        }
+    }
+
+    private String sorted(String in) {
+        // decomposed: a letter and its nukta can come back as the one character that is both
+        return java.text.Normalizer.normalize(in, java.text.Normalizer.Form.NFD).codePoints().sorted()
+                .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
     }
 
     private String noWhitespace(String in) {
@@ -471,5 +489,119 @@ public class FontUtilsTest {
 
         assertThat(FontUtils.canDisplay("XYZ", font), is(false));
         assertThat(FontUtils.canDisplay("123", font), is(true));
+    }
+
+    // hindi: ह ि न ् द ी
+    private static final String HINDI = "हिन्दी";
+
+    @Test
+    public void complexScriptsAreResolvedAWordAtATimeWithAFontThatCanBeShaped() {
+        PDDocument doc = new PDDocument();
+        // hindi mein abc
+        List<TextWithFont> textAndFonts = FontUtils.resolveFonts(HINDI + " में abc", HELVETICA, doc);
+
+        assertEquals(5, textAndFonts.size());
+        assertThat(textAndFonts.get(0).getText(), is(HINDI));
+        assertTrue(FontUtils.canShape(textAndFonts.get(0).getFont()));
+        assertThat(textAndFonts.get(1).getText(), is(" "));
+        assertThat(textAndFonts.get(1).getFont().getName(), is("Helvetica"));
+        assertThat(textAndFonts.get(2).getText(), is("में"));
+        assertSame(textAndFonts.get(0).getFont(), textAndFonts.get(2).getFont());
+        assertThat(textAndFonts.get(3).getText(), is(" "));
+        assertThat(textAndFonts.get(4).getText(), is("abc"));
+        assertThat(textAndFonts.get(4).getFont().getName(), is("Helvetica"));
+    }
+
+    @Test
+    public void complexScriptsAtTheEndAndAlone() {
+        PDDocument doc = new PDDocument();
+        List<TextWithFont> textAndFonts = FontUtils.resolveFonts("abc " + HINDI, HELVETICA, doc);
+        assertEquals(2, textAndFonts.size());
+        assertThat(textAndFonts.get(0).getText(), is("abc "));
+        assertThat(textAndFonts.get(1).getText(), is(HINDI));
+
+        textAndFonts = FontUtils.resolveFonts(HINDI, HELVETICA, doc);
+        assertEquals(1, textAndFonts.size());
+        assertThat(textAndFonts.get(0).getText(), is(HINDI));
+
+        // danda is punctuation shared by scripts, it is not part of the word
+        textAndFonts = FontUtils.resolveFonts(HINDI + "।", HELVETICA, doc);
+        assertThat(textAndFonts.get(0).getText(), is(HINDI));
+    }
+
+    @Test
+    public void complexScriptsAreNotWrittenWithFontsOfTheDocument() throws TaskException, IOException {
+        // a document with hindi text, so with a subset font that has these glyphs
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            new PageTextWriter(doc).write(page, new Point(10, 10), HINDI, HELVETICA, 10d, Color.BLACK);
+            doc.writeTo(out);
+        }
+        try (PDDocument doc = PDFParser.parse(SeekableSources.inMemorySeekableSourceFrom(out.toByteArray()))) {
+            PDResources resources = doc.getPage(0).getResources();
+            PDFont documentFont = null;
+            for (COSName name : resources.getFontNames()) {
+                if (resources.getFont(name) instanceof PDType0Font) {
+                    documentFont = resources.getFont(name);
+                }
+            }
+            assertNotNull(documentFont);
+            assertFalse(FontUtils.canShape(documentFont));
+
+            List<TextWithFont> textAndFonts = FontUtils.resolveFonts(HINDI, documentFont, doc);
+            assertEquals(1, textAndFonts.size());
+            assertTrue(FontUtils.canShape(textAndFonts.get(0).getFont()));
+        }
+    }
+
+    @Test
+    public void shapedTextIsNotSplitInFragmentsAndIsNarrower() throws IOException {
+        PDDocument doc = new PDDocument();
+        PDFont font = FontUtils.findFontFor(doc, HINDI);
+
+        assertNotNull(FontUtils.shape(HINDI, font));
+        assertNull(FontUtils.shape("abc", font));
+        assertNull(FontUtils.shape(HINDI, HELVETICA));
+        assertNull(FontUtils.shape(null, font));
+
+        // the vowel signs have no width, they were written as fragments of their own
+        assertThat(FontUtils.resolveTextFragments(HINDI, font), is(List.of(HINDI)));
+
+        double shaped = FontUtils.getSimpleStringWidth(HINDI, font, 10);
+        double unshaped = font.getStringWidth(HINDI) / 1000 * 10;
+        assertTrue(shaped < unshaped, shaped + " < " + unshaped);
+    }
+
+    @Test
+    public void wrappingLinesOfComplexScripts() throws TaskIOException {
+        PDDocument doc = new PDDocument();
+        // 5 words, some longer than 10 characters
+        String text = "विश्वविद्यालय के "
+                + "विद्यार्थियों का "
+                + "प्रमाणपत्र";
+        List<String> lines = FontUtils.wrapLines(text, HELVETICA, 10, 120, doc);
+
+        assertTrue(lines.size() > 1);
+        // broken at spaces only, nothing added
+        assertEquals(text, String.join(" ", lines));
+    }
+
+    @Test
+    public void wrappingAWordOfAComplexScriptThatIsWiderThanTheLine() throws TaskIOException {
+        PDDocument doc = new PDDocument();
+        // vishvavidyalaya
+        String word = "विश्वविद्यालय";
+        List<String> lines = FontUtils.wrapLines(word, HELVETICA, 10, 25, doc);
+
+        assertTrue(lines.size() > 1);
+        assertEquals(word, String.join("", lines));
+        for (String line : lines) {
+            // a line never starts with a vowel sign or a virama, and never ends with a virama
+            int first = Character.getType(line.codePointAt(0));
+            assertTrue(first != Character.NON_SPACING_MARK && first != Character.COMBINING_SPACING_MARK, line);
+            assertFalse(line.endsWith("्"), line);
+        }
     }
 }

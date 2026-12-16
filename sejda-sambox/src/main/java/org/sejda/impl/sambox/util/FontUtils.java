@@ -23,6 +23,7 @@ import org.apache.fontbox.ttf.TrueTypeFont;
 import org.sejda.commons.util.IOUtils;
 import org.sejda.impl.sambox.component.TextWithFont;
 import org.sejda.impl.sambox.component.font.FallbackFontsProvider;
+import org.sejda.impl.sambox.component.shaping.TextShapers;
 import org.sejda.model.exception.TaskIOException;
 import org.sejda.model.exception.UnsupportedTextException;
 import org.sejda.model.pdf.StandardType1Font;
@@ -35,6 +36,8 @@ import org.sejda.sambox.cos.COSStream;
 import org.sejda.sambox.pdmodel.PDDocument;
 import org.sejda.sambox.pdmodel.common.PDRectangle;
 import org.sejda.sambox.pdmodel.font.*;
+import org.sejda.sambox.pdmodel.font.shaping.ComplexScripts;
+import org.sejda.sambox.pdmodel.font.shaping.ShapedText;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -492,11 +495,27 @@ public final class FontUtils {
                             resolvedLabel);
                 }
 
-                String[] words = visualToLogical(resolvedLabel).split("(?<=\\b)");
+                // text that is shaped is not split into words: resolveFonts() returns it a word at a time
+                boolean shaped = nonNull(shape(resolvedLabel, resolvedFont));
+                String[] words = shaped ? new String[] { resolvedLabel } : visualToLogical(resolvedLabel).split("(?<=\\b)");
                 for (String word : words) {
                     double textWidth = getSimpleStringWidth(word, resolvedFont, fontSize);
 
-                    if (textWidth > maxWidth || word.length() > 10) {
+                    if (shaped && textWidth > maxWidth) {
+                        // a word wider than the line: break it between syllables, never inside one. No hyphen
+                        // is added, these scripts do not use one
+                        for (String syllable : syllables(word)) {
+                            double syllableWidth = getSimpleStringWidth(syllable, resolvedFont, fontSize);
+                            if (currentWidth + syllableWidth > maxWidth && currentString.length() > 0) {
+                                lines.add(currentString.toString().trim());
+                                currentString = new StringBuilder();
+                                currentWidth = 0;
+                            }
+
+                            currentWidth += syllableWidth;
+                            currentString.append(syllable);
+                        }
+                    } else if (!shaped && (textWidth > maxWidth || word.length() > 10)) {
                         // this is a giant word that has no breaks and exceeds max width
 
                         // check for each char if it can be added to current line, wrap on new line if not
@@ -545,6 +564,12 @@ public final class FontUtils {
      * Calculates the width of the string using the given font. Does not try to find out if the text can actually be written with the given font and find fallback
      */
     public static double getSimpleStringWidth(String text, PDFont font, double fontSize) throws IOException {
+        ShapedText shaped = shape(text, font);
+        if (nonNull(shaped)) {
+            // as wide as it is written: conjuncts are narrower than the characters they are made of
+            return shaped.getWidth() / 1000 * fontSize;
+        }
+
         double textWidth = font.getStringWidth(text) / 1000 * fontSize;
 
         // sometimes the string width is reported incorrectly, too small. when writing ' ' (space) it leads to missing spaces.
@@ -558,6 +583,89 @@ public final class FontUtils {
     }
 
     /**
+     * @return true if text of complex scripts (see {@link ComplexScripts}) can be shaped with the font: a font we
+     * embed, whose glyphs we can address. Not the fonts of the document, which are subsets without the tables that
+     * shaping needs.
+     */
+    public static boolean canShape(PDFont font) {
+        return font instanceof PDType0Font type0Font && nonNull(type0Font.getCmapLookup()) && !type0Font.isVertical();
+    }
+
+    /**
+     * Shapes text of complex scripts (Devanagari, Bengali, Tamil etc), where characters cannot be written one
+     * glyph after the other: conjuncts, vowel signs drawn before their consonant, marks that are positioned.
+     *
+     * @return the glyphs to write with PDPageContentStream.showShapedText(), null if the text does not need shaping
+     * or it cannot be shaped with this font. The text is then written as before, with showText().
+     */
+    public static ShapedText shape(String text, PDFont font) {
+        if (isNull(text) || !ComplexScripts.requiresShaping(text) || !canShape(font)) {
+            return null;
+        }
+        try {
+            return TextShapers.get().shape(text, (PDType0Font) font);
+        } catch (IOException | RuntimeException e) {
+            LOG.warn("Text shaping failed, text is written unshaped", e);
+            return null;
+        }
+    }
+
+    /**
+     * @return where a run of text that has to be shaped as a whole ends: the characters of complex scripts from
+     * start up to the next whitespace or character of another kind, with their marks and joiners. Same as start if
+     * there is no such run at start.
+     */
+    private static int endOfComplexRun(String label, int start) {
+        int index = start;
+        while (index < label.length()) {
+            int codePoint = label.codePointAt(index);
+            boolean partOfRun = ComplexScripts.requiresShaping(codePoint) || (index > start && isMarkOrJoiner(
+                    codePoint));
+            if (!partOfRun) {
+                break;
+            }
+            index += Character.charCount(codePoint);
+        }
+        return index;
+    }
+
+    private static boolean isMarkOrJoiner(int codePoint) {
+        int type = Character.getType(codePoint);
+        return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK || codePoint == 0x200C || codePoint == 0x200D;
+    }
+
+    /**
+     * @return the parts a word of a complex script can be broken into: a part never starts with a mark, a joiner
+     * or after a sign that joins two consonants (virama)
+     */
+    private static List<String> syllables(String word) {
+        List<String> result = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        int previous = -1;
+        for (int codePoint : word.codePoints().toArray()) {
+            boolean joined = isMarkOrJoiner(codePoint) || isJoiningSign(previous);
+            if (!joined && current.length() > 0) {
+                result.add(current.toString());
+                current = new StringBuilder();
+            }
+            current.appendCodePoint(codePoint);
+            previous = codePoint;
+        }
+        if (current.length() > 0) {
+            result.add(current.toString());
+        }
+        return result;
+    }
+
+    private static boolean isJoiningSign(int codePoint) {
+        // virama of the indic scripts (same position in each block), sinhala, myanmar and the khmer coeng,
+        // zero width joiner
+        return (codePoint >= 0x0900 && codePoint <= 0x0D7F && (codePoint & 0x7F) == 0x4D) || codePoint == 0x0DCA
+                || codePoint == 0x1039 || codePoint == 0x17D2 || codePoint == 0x200D;
+    }
+
+    /**
      * Supports writing labels which require multiple fonts (eg: mixing thai and english words) Returns a list of text with associated font.
      */
     public static List<TextWithFont> resolveFonts(String label, PDFont font, PDDocument document) {
@@ -566,11 +674,31 @@ public final class FontUtils {
 
         // we want to keep the insertion order
         List<TextWithFont> result = new ArrayList<>();
-        
-        
-        Iterator<Integer> codePointIterator = label.codePoints().iterator();
-        while (codePointIterator.hasNext()) {
-            int codePoint = codePointIterator.next();
+
+        int index = 0;
+        while (index < label.length()) {
+            // text of complex scripts is shaped a word at a time, so a word gets one font, one that can be shaped:
+            // a base character and its marks in different fonts, or in a font of the document, cannot be shaped
+            int endOfRun = endOfComplexRun(label, index);
+            if (endOfRun > index) {
+                String run = label.substring(index, endOfRun);
+                PDFont runFont = canShape(font) && canDisplay(run, font) ? font : findFontFor(document, run,
+                        nonNull(font) && isBold(font), font);
+                if (canShape(runFont)) {
+                    if (currentString.length() > 0) {
+                        result.add(new TextWithFont(currentString.toString(), currentFont));
+                    }
+                    result.add(new TextWithFont(run, runFont));
+                    currentString = new StringBuilder();
+                    currentFont = runFont;
+                    index = endOfRun;
+                    continue;
+                }
+                // no font that can be shaped has all its characters: character by character, as other text
+            }
+
+            int codePoint = label.codePointAt(index);
+            index += Character.charCount(codePoint);
 
             String s = new String(Character.toChars(codePoint));
 
@@ -611,7 +739,11 @@ public final class FontUtils {
             }
         }
 
-        result.add(new TextWithFont(currentString.toString(), currentFont));            
+        boolean endsWithShapedRun = currentString.length() == 0 && !result.isEmpty() && nonNull(
+                shape(result.get(result.size() - 1).getText(), result.get(result.size() - 1).getFont()));
+        if (!endsWithShapedRun) {
+            result.add(new TextWithFont(currentString.toString(), currentFont));
+        }
 
         for (TextWithFont each : result) {
             LOG.trace("Will write '{}' with {}", each.getText(), each.getFont());
@@ -652,6 +784,12 @@ public final class FontUtils {
 
         // splitting text breaks arabic cursive writing
         if(org.sejda.core.support.util.StringUtils.isRtl(input)) {
+            result.add(input);
+            return result;
+        }
+
+        // text that is shaped is written as a whole, its marks are positioned by the shaper
+        if (nonNull(shape(input, font))) {
             result.add(input);
             return result;
         }

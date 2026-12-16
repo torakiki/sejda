@@ -42,6 +42,7 @@ module org.sejda.impl.sambox {
     exports org.sejda.impl.sambox.component.excel;
     exports org.sejda.impl.sambox.component.image;
     exports org.sejda.impl.sambox.component.optimization;
+    exports org.sejda.impl.sambox.component.shaping;
     exports org.sejda.impl.sambox.component.split;
     exports org.sejda.impl.sambox.util;
     
