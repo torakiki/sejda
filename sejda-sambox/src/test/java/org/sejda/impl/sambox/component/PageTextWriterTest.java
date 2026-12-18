@@ -209,4 +209,125 @@ public class PageTextWriterTest {
             assertPageTextExact(doc.getPage(0), ksha + "\n");
         }
     }
+
+    // marhaban bikum fi Sejda aam 2026: arabic with a latin name and a number in it
+    private static final String ARABIC_LINE = "\u0645\u0631\u062D\u0628\u0627 \u0628\u0643\u0645 \u0641\u064A Sejda \u0639\u0627\u0645 2026";
+    // marhaban, with its marks
+    private static final String VOCALIZED = "\u0645\u064E\u0631\u0652\u062D\u064E\u0628\u064B\u0627";
+
+    private static String savedAndReadBack(String text) throws TaskException, IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (PDDocument doc = new PDDocument()) {
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            new PageTextWriter(doc).write(page, new Point(10, 10), text, FontUtils.getStandardType1Font(
+                    StandardType1Font.HELVETICA), 10d, Color.BLACK);
+            doc.writeTo(out);
+        }
+        try (PDDocument doc = org.sejda.sambox.input.PDFParser.parse(
+                org.sejda.io.SeekableSources.inMemorySeekableSourceFrom(out.toByteArray()))) {
+            // letters instead of the forms they take in a word
+            return java.text.Normalizer.normalize(new org.sejda.sambox.text.PDFTextStripper().getText(doc).trim(),
+                    java.text.Normalizer.Form.NFKC);
+        }
+    }
+
+    @Test
+    public void arabicIsShapedAndDrawnRightToLeft() throws TaskException, IOException {
+        PDDocument doc = new PDDocument();
+        PDPage page = new PDPage();
+        doc.addPage(page);
+        new PageTextWriter(doc).write(page, new Point(10, 10), ARABIC_LINE, helvetica, 10d,
+                PageTextWriter.toPDColor(Color.RED), RenderingMode.FILL, false);
+
+        String content = contentOf(page);
+        // the number, the last thing typed, is drawn first: on the left
+        assertTrue(content.indexOf("(2026) Tj") < content.indexOf("(Sejda) Tj"), content);
+        assertTrue(content.indexOf("(2026) Tj") < content.indexOf("] TJ"), content);
+        // the 4 arabic words as glyphs, each glyph has the text of its letter: no text to mark
+        assertEquals(4, content.split("\\] TJ", -1).length - 1, content);
+        assertFalse(content.contains("ActualText"), content);
+
+        // each part where the previous one ended, the last one ends where the width of the text ends
+        List<Double> xs = textMatrixXs(page);
+        assertEquals(11, xs.size());
+        PageTextWriter writer = new PageTextWriter(doc);
+        assertEquals(10 + writer.getTextWidth(ARABIC_LINE, helvetica, 10) - writer.getTextWidth("\u0645\u0631\u062D\u0628\u0627",
+                helvetica, 10), xs.get(10), 0.001);
+        assertEquals(10, xs.get(0), 0.001);
+        assertEquals(10 + helvetica.getStringWidth("2026") / 100, xs.get(1), 0.001);
+        for (int i = 1; i < xs.size(); i++) {
+            assertTrue(xs.get(i) > xs.get(i - 1), xs.toString());
+        }
+    }
+
+    @Test
+    public void arabicCanBeReadBackAfterSaving() throws TaskException, IOException {
+        assertEquals(ARABIC_LINE, savedAndReadBack(ARABIC_LINE));
+        assertEquals(VOCALIZED, savedAndReadBack(VOCALIZED));
+        // persian letters, that have no presentation forms in most fonts
+        String persian = "\u06AF\u0632\u0627\u0631\u0634 \u067E\u0698\u0648\u0647\u0634";
+        assertEquals(persian, savedAndReadBack(persian));
+        // hebrew is not shaped
+        String hebrew = "\u05E9\u05DC\u05D5\u05DD (\u05E2\u05D5\u05DC\u05DD) 12";
+        assertEquals(hebrew, savedAndReadBack(hebrew));
+    }
+
+    @Test
+    public void arabicMarksAreAttachedToTheirLetters() throws TaskException, IOException {
+        PDDocument doc = new PDDocument();
+        PDPage page = new PDPage();
+        doc.addPage(page);
+        new PageTextWriter(doc).write(page, new Point(10, 10), VOCALIZED, helvetica, 10d,
+                PageTextWriter.toPDColor(Color.RED), RenderingMode.FILL, false);
+
+        String content = contentOf(page);
+        // one word, its marks raised or lowered where the font puts them. They were written on a line that
+        // stretches the word (tatweel) before
+        assertEquals(1, textMatrixXs(page).size());
+        assertTrue(content.contains(" Ts\n"), content);
+        // as wide as the word without its marks
+        String bare = "\u0645\u0631\u062D\u0628\u0627";
+        PageTextWriter writer = new PageTextWriter(doc);
+        assertEquals(writer.getStringWidth(bare, helvetica, 1000f), writer.getStringWidth(VOCALIZED, helvetica, 1000f),
+                20);
+    }
+
+    @Test
+    public void arabicWithoutAShaperIsWrittenWithPresentationForms() throws TaskException, IOException {
+        org.sejda.impl.sambox.component.shaping.TextShapers.set(null);
+        try {
+            PDDocument doc = new PDDocument();
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            new PageTextWriter(doc).write(page, new Point(10, 10), "\u0628\u0643\u0645 12", helvetica, 10d,
+                    PageTextWriter.toPDColor(Color.RED), RenderingMode.FILL, false);
+
+            String content = contentOf(page);
+            assertFalse(content.contains("] TJ"), content);
+            assertTrue(content.indexOf("(12) Tj") >= 0, content);
+            assertEquals(3, textMatrixXs(page).size());
+            // joined, in the order they are drawn: reads back as the text
+            assertEquals("\u0628\u0643\u0645 12", savedAndReadBack("\u0628\u0643\u0645 12"));
+        } finally {
+            org.sejda.impl.sambox.component.shaping.TextShapers.set(
+                    org.sejda.impl.sambox.component.shaping.TextShapers.configured());
+        }
+    }
+
+    @Test
+    public void headerWithArabicIsCenteredOnItsShapedWidth() throws TaskException, IOException {
+        PDDocument doc = new PDDocument();
+        PDPage page = new PDPage();
+        doc.addPage(page);
+        PageTextWriter writer = new PageTextWriter(doc);
+        writer.write(page, org.sejda.model.HorizontalAlign.CENTER, org.sejda.model.VerticalAlign.TOP, ARABIC_LINE,
+                helvetica, 10d, Color.BLACK);
+
+        double width = writer.getTextWidth(ARABIC_LINE, helvetica, 10);
+        // less than its letters one after the other in the fallback font
+        assertTrue(width > 100 && width < 200, "width: " + width);
+        double pageWidth = page.getCropBox().getWidth();
+        assertEquals((pageWidth - width) / 2, textMatrixXs(page).get(0), 0.01);
+    }
 }

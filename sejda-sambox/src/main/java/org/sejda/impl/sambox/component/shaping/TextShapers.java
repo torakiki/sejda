@@ -21,11 +21,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The {@link TextShaper} Sejda writes the text of complex scripts with (Devanagari, Bengali, Tamil etc): the
+ * The {@link TextShaper} Sejda writes the text of complex scripts with (Devanagari, Bengali, Tamil, Arabic etc): the
  * {@link JdkTextShaper}.
  * <p>
  * The system property {@value #SHAPER_PROPERTY} set to "none" turns shaping off, text is then written unshaped as
- * before. Another shaper can be set with {@link #set(TextShaper)}.
+ * before (arabic letters as their presentation forms). Another shaper can be set with {@link #set(TextShaper)}.
  */
 public final class TextShapers {
 

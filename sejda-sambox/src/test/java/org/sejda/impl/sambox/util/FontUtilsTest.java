@@ -604,4 +604,102 @@ public class FontUtilsTest {
             assertFalse(line.endsWith("्"), line);
         }
     }
+
+    // marhaban bikum: two arabic words
+    private static final String MARHABAN = "\u0645\u0631\u062D\u0628\u0627";
+    private static final String BIKUM = "\u0628\u0643\u0645";
+    private static final String SALAM = "\u0633\u0644\u0627\u0645";
+
+    private static List<String> textsOf(List<TextWithFont> parts) {
+        return parts.stream().map(TextWithFont::getText).collect(java.util.stream.Collectors.toList());
+    }
+
+    @Test
+    public void arabicIsShapedRightToLeft() throws IOException {
+        PDDocument doc = new PDDocument();
+        PDFont font = FontUtils.findFontFor(doc, SALAM);
+
+        assertTrue(FontUtils.shape(SALAM, font).isRightToLeft());
+        assertFalse(FontUtils.shape(HINDI, FontUtils.findFontFor(doc, HINDI)).isRightToLeft());
+        // arabic digits are written left to right
+        assertFalse(FontUtils.shape("\u0661\u0662\u0663", font).isRightToLeft());
+        assertNull(FontUtils.shape(SALAM, HELVETICA));
+        // joined, with a ligature: narrower than its letters one after the other
+        assertTrue(FontUtils.getSimpleStringWidth(SALAM, font, 10) < font.getStringWidth(SALAM) / 100);
+    }
+
+    @Test
+    public void arabicWordsAreRunsOfOneFontAndOneDirection() {
+        PDDocument doc = new PDDocument();
+        // with marks, and a line that stretches the word (tatweel)
+        String vocalized = "\u0645\u064E\u0631\u0652\u062D\u064E\u0640\u0628\u064B\u0627";
+        List<TextWithFont> parts = FontUtils.resolveFonts(vocalized + " " + BIKUM, HELVETICA, doc);
+        assertThat(textsOf(parts), is(List.of(vocalized, " ", BIKUM)));
+        assertTrue(FontUtils.canShape(parts.get(0).getFont()));
+
+        // letters and arabic digits next to each other: written in different directions
+        parts = FontUtils.resolveFonts(SALAM + "\u0661\u0662", HELVETICA, doc);
+        assertThat(textsOf(parts), is(List.of(SALAM, "\u0661\u0662")));
+    }
+
+    @Test
+    public void partsOfALineInTheOrderTheyAreDrawn() {
+        PDDocument doc = new PDDocument();
+
+        // nothing written right to left: same as resolveFonts
+        assertThat(textsOf(FontUtils.resolveFontsInVisualOrder("abc " + HINDI, HELVETICA, doc)),
+                is(textsOf(FontUtils.resolveFonts("abc " + HINDI, HELVETICA, doc))));
+
+        // an arabic line: the first word is drawn last, on the right
+        assertThat(textsOf(FontUtils.resolveFontsInVisualOrder(MARHABAN + " " + BIKUM, HELVETICA, doc)),
+                is(List.of(BIKUM, " ", MARHABAN)));
+
+        // a number and a latin name in an arabic line are read left to right, where they are in the line
+        assertThat(textsOf(
+                        FontUtils.resolveFontsInVisualOrder(MARHABAN + " Sejda BV " + BIKUM + " 2026", HELVETICA, doc)),
+                is(List.of("2026", " ", BIKUM, " ", "Sejda BV", " ", MARHABAN)));
+
+        // an arabic word in a latin line stays where it is
+        assertThat(textsOf(FontUtils.resolveFontsInVisualOrder("abc " + SALAM + " def", HELVETICA, doc)),
+                is(List.of("abc ", SALAM, " def")));
+
+        // brackets around text written right to left are mirrored
+        List<TextWithFont> parts = FontUtils.resolveFontsInVisualOrder("(" + SALAM + ")", HELVETICA, doc);
+        assertThat(textsOf(parts), is(List.of("(", SALAM, ")")));
+        assertTrue(parts.get(0).isVisual());
+        assertFalse(parts.get(1).isVisual());
+    }
+
+    @Test
+    public void hebrewIsNotShapedItComesInTheOrderItIsDrawn() {
+        PDDocument doc = new PDDocument();
+        // shalom olam
+        List<TextWithFont> parts = FontUtils.resolveFontsInVisualOrder(
+                "\u05E9\u05DC\u05D5\u05DD \u05E2\u05D5\u05DC\u05DD", HELVETICA, doc);
+
+        assertThat(String.join("", textsOf(parts)), is("\u05DD\u05DC\u05D5\u05E2 \u05DD\u05D5\u05DC\u05E9"));
+        for (TextWithFont part : parts) {
+            assertTrue(part.isVisual());
+            assertNull(FontUtils.shape(part));
+        }
+    }
+
+    @Test
+    public void arabicThatCannotBeShapedComesAsPresentationFormsInTheOrderTheyAreDrawn() {
+        org.sejda.impl.sambox.component.shaping.TextShapers.set(null);
+        try {
+            PDDocument doc = new PDDocument();
+            List<TextWithFont> parts = FontUtils.resolveFontsInVisualOrder(BIKUM + " 12", HELVETICA, doc);
+
+            // 12, space, then meem final, kaf medial, beh initial
+            assertThat(textsOf(parts), is(List.of("12", " ", "\uFEE2\uFEDC\uFE91")));
+            assertFalse(parts.get(0).isVisual());
+            assertTrue(parts.get(2).isVisual());
+            assertNotNull(parts.get(2).getFont());
+            assertNull(FontUtils.shape(parts.get(2)));
+        } finally {
+            org.sejda.impl.sambox.component.shaping.TextShapers.set(
+                    org.sejda.impl.sambox.component.shaping.TextShapers.configured());
+        }
+    }
 }

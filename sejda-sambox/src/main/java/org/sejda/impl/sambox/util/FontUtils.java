@@ -45,6 +45,7 @@ import java.awt.geom.GeneralPath;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.text.Bidi;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -569,7 +570,13 @@ public final class FontUtils {
             // as wide as it is written: conjuncts are narrower than the characters they are made of
             return shaped.getWidth() / 1000 * fontSize;
         }
+        return getUnshapedStringWidth(text, font, fontSize);
+    }
 
+    /**
+     * Calculates the width of the string written with showText(): one glyph per character, one after the other
+     */
+    public static double getUnshapedStringWidth(String text, PDFont font, double fontSize) throws IOException {
         double textWidth = font.getStringWidth(text) / 1000 * fontSize;
 
         // sometimes the string width is reported incorrectly, too small. when writing ' ' (space) it leads to missing spaces.
@@ -592,8 +599,11 @@ public final class FontUtils {
     }
 
     /**
-     * Shapes text of complex scripts (Devanagari, Bengali, Tamil etc), where characters cannot be written one
-     * glyph after the other: conjuncts, vowel signs drawn before their consonant, marks that are positioned.
+     * Shapes a run of text of a complex script: Devanagari, Bengali, Tamil etc, where characters cannot be written
+     * one glyph after the other (conjuncts, vowel signs drawn before their consonant, marks that are positioned), or
+     * Arabic, whose letters change with their neighbours and are written right to left. The direction is the one of
+     * its first letter, see {@link #resolveFontsInVisualOrder(String, PDFont, PDDocument)} for text that mixes
+     * directions.
      *
      * @return the glyphs to write with PDPageContentStream.showShapedText(), null if the text does not need shaping
      * or it cannot be shaped with this font. The text is then written as before, with showText().
@@ -603,7 +613,7 @@ public final class FontUtils {
             return null;
         }
         try {
-            return TextShapers.get().shape(text, (PDType0Font) font);
+            return TextShapers.get().shape(text, (PDType0Font) font, ComplexScripts.isRightToLeft(text));
         } catch (IOException | RuntimeException e) {
             LOG.warn("Text shaping failed, text is written unshaped", e);
             return null;
@@ -611,17 +621,35 @@ public final class FontUtils {
     }
 
     /**
+     * @return the glyphs to write the text with, null if it is written with showText(): it does not need shaping,
+     * cannot be shaped with its font, or is already what is drawn (see {@link TextWithFont#isVisual()})
+     */
+    public static ShapedText shape(TextWithFont textWithFont) {
+        if (textWithFont.isVisual()) {
+            return null;
+        }
+        return shape(textWithFont.getText(), textWithFont.getFont());
+    }
+
+    /**
      * @return where a run of text that has to be shaped as a whole ends: the characters of complex scripts from
-     * start up to the next whitespace or character of another kind, with their marks and joiners. Same as start if
-     * there is no such run at start.
+     * start up to the next whitespace or character of another kind, with their marks and joiners. It has one
+     * direction: letters written right to left (arabic) and what is written left to right, arabic digits included,
+     * are different runs. Same as start if there is no such run at start.
      */
     private static int endOfComplexRun(String label, int start) {
         int index = start;
+        boolean rightToLeft = false;
         while (index < label.length()) {
             int codePoint = label.codePointAt(index);
-            boolean partOfRun = ComplexScripts.requiresShaping(codePoint) || (index > start && isMarkOrJoiner(
-                    codePoint));
+            boolean mark = isMarkOrJoiner(codePoint);
+            boolean partOfRun = ComplexScripts.requiresShaping(codePoint) || (index > start && mark);
             if (!partOfRun) {
+                break;
+            }
+            if (index == start) {
+                rightToLeft = ComplexScripts.isRightToLeft(codePoint);
+            } else if (!mark && rightToLeft != ComplexScripts.isRightToLeft(codePoint)) {
                 break;
             }
             index += Character.charCount(codePoint);
@@ -669,6 +697,15 @@ public final class FontUtils {
      * Supports writing labels which require multiple fonts (eg: mixing thai and english words) Returns a list of text with associated font.
      */
     public static List<TextWithFont> resolveFonts(String label, PDFont font, PDDocument document) {
+        return resolveFonts(label, font, document, true);
+    }
+
+    /**
+     * @param shapedRuns
+     *            false for text that will not be shaped: its words of complex scripts do not have to be in one font
+     */
+    private static List<TextWithFont> resolveFonts(String label, PDFont font, PDDocument document,
+            boolean shapedRuns) {
         PDFont currentFont = font;
         StringBuilder currentString = new StringBuilder();
 
@@ -679,7 +716,7 @@ public final class FontUtils {
         while (index < label.length()) {
             // text of complex scripts is shaped a word at a time, so a word gets one font, one that can be shaped:
             // a base character and its marks in different fonts, or in a font of the document, cannot be shaped
-            int endOfRun = endOfComplexRun(label, index);
+            int endOfRun = shapedRuns ? endOfComplexRun(label, index) : index;
             if (endOfRun > index) {
                 String run = label.substring(index, endOfRun);
                 PDFont runFont = canShape(font) && canDisplay(run, font) ? font : findFontFor(document, run,
@@ -739,7 +776,7 @@ public final class FontUtils {
             }
         }
 
-        boolean endsWithShapedRun = currentString.length() == 0 && !result.isEmpty() && nonNull(
+        boolean endsWithShapedRun = shapedRuns && currentString.length() == 0 && !result.isEmpty() && nonNull(
                 shape(result.get(result.size() - 1).getText(), result.get(result.size() - 1).getFont()));
         if (!endsWithShapedRun) {
             result.add(new TextWithFont(currentString.toString(), currentFont));
@@ -750,6 +787,93 @@ public final class FontUtils {
         }
 
         return result;
+    }
+
+    /**
+     * Same as {@link #resolveFonts(String, PDFont, PDDocument)} for a line of text, in the order its parts are drawn
+     * from left to right: the same order for text written left to right. In a line with text written right to left
+     * (arabic, hebrew) the runs of each direction are put where they are drawn (the Unicode bidirectional
+     * algorithm, the direction of the line is the one of its first letter, as browsers do with dir="auto"), eg: an
+     * arabic sentence with a number and a latin name in it.
+     * <p>
+     * Each part is then written after the previous one: the parts that {@link #shape(TextWithFont)} shapes as the
+     * glyphs it returns, right to left words included, the others with showText(). The right to left text that
+     * cannot be shaped (hebrew, arabic with a font or on a runtime that cannot shape) comes as
+     * {@link TextWithFont#isVisual()} parts: characters in the order they are drawn, brackets mirrored, arabic
+     * letters replaced by their presentation forms.
+     */
+    public static List<TextWithFont> resolveFontsInVisualOrder(String label, PDFont font, PDDocument document) {
+        if (isNull(label) || !Bidi.requiresBidi(label.toCharArray(), 0, label.length())) {
+            return resolveFonts(label, font, document);
+        }
+        Bidi bidi = new Bidi(label, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT);
+        if (bidi.isLeftToRight()) {
+            return resolveFonts(label, font, document);
+        }
+        int count = bidi.getRunCount();
+        byte[] levels = new byte[count];
+        Integer[] runs = new Integer[count];
+        for (int i = 0; i < count; i++) {
+            levels[i] = (byte) bidi.getRunLevel(i);
+            runs[i] = i;
+        }
+        Bidi.reorderVisually(levels, 0, runs, 0, count);
+
+        List<TextWithFont> result = new ArrayList<>();
+        for (int run : runs) {
+            String text = label.substring(bidi.getRunStart(run), bidi.getRunLimit(run));
+            List<TextWithFont> parts = resolveFonts(text, font, document).stream()
+                    .filter(part -> !part.getText().isEmpty()).collect(Collectors.toList());
+            if ((bidi.getRunLevel(run) & 1) == 0) {
+                result.addAll(parts);
+                continue;
+            }
+            // written right to left: the last part is drawn first
+            List<List<TextWithFont>> drawn = new ArrayList<>();
+            for (TextWithFont part : parts) {
+                if (isNull(part.getFont()) || nonNull(shape(part))) {
+                    drawn.add(List.of(part));
+                } else {
+                    drawn.add(inVisualOrder(part.getText(), font, document));
+                }
+            }
+            Collections.reverse(drawn);
+            drawn.forEach(result::addAll);
+        }
+        if (result.isEmpty()) {
+            result.add(new TextWithFont("", font));
+        }
+        for (TextWithFont each : result) {
+            LOG.trace("Will write '{}' with {}, in this order", each.getText(), each.getFont());
+        }
+        return result;
+    }
+
+    /**
+     * Text written right to left that is not shaped, as it is drawn from left to right: characters in the order they
+     * are drawn, arabic letters replaced by their presentation forms, which fonts have glyphs for. Also those of the
+     * letters used by Persian, Urdu etc, unless that changes which fonts can display the text: fonts are less likely
+     * to have these forms than the ones of the basic arabic letters.
+     */
+    private static List<TextWithFont> inVisualOrder(String text, PDFont font, PDDocument document) {
+        String shaped = org.sejda.core.support.util.StringUtils.shapeArabic(text);
+        String basic = org.sejda.core.support.util.StringUtils.shapeArabic(text, false);
+        String visual = shaped;
+        if (!shaped.equals(basic)) {
+            if (nonNull(font) && canDisplay(basic, font)) {
+                // better isolated letters than part of the word drawn with a different font
+                visual = canDisplay(shaped, font) ? shaped : basic;
+            } else {
+                // fallback fonts will be used
+                boolean shapedUnsupported = resolveFonts(shaped, font, document, false).stream()
+                        .anyMatch(t -> isNull(t.getFont()));
+                boolean basicUnsupported = resolveFonts(basic, font, document, false).stream()
+                        .anyMatch(t -> isNull(t.getFont()));
+                visual = (shapedUnsupported && !basicUnsupported) ? basic : shaped;
+            }
+        }
+        return resolveFonts(visual, font, document, false).stream().filter(part -> !part.getText().isEmpty())
+                .map(part -> new TextWithFont(part.getText(), part.getFont(), true)).collect(Collectors.toList());
     }
 
     /**

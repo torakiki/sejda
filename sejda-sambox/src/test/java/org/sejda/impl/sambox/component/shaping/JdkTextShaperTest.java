@@ -224,4 +224,72 @@ public class JdkTextShaperTest {
             }
         }
     }
+
+    // beh three times: the same letter in its initial, medial and final form
+    private static final String BEH_BEH_BEH = "\u0628\u0628\u0628";
+    // salam: seen, lam, alef, meem
+    private static final String SALAM = "\u0633\u0644\u0627\u0645";
+
+    @Test
+    public void arabicLettersJoinAndComeInTheOrderTheyAreDrawn() throws IOException {
+        ShapedText shaped = victim.shape(BEH_BEH_BEH, font, true);
+
+        assertTrue(shaped.isRightToLeft());
+        List<ShapedGlyph> glyphs = shaped.getGlyphs();
+        assertEquals(3, glyphs.size());
+        // three forms of the letter, none is the letter by itself
+        assertEquals(3, glyphIds(shaped).stream().distinct().count());
+        assertFalse(glyphIds(shaped).contains(cmap.getGlyphId(0x0628)));
+        // drawn from left to right: the last letter of the text first
+        for (int i = 0; i < 3; i++) {
+            assertEquals(2 - i, glyphs.get(i).getClusterStart());
+            assertEquals(3 - i, glyphs.get(i).getClusterEnd());
+        }
+        assertTrue(glyphs.get(0).getX() < glyphs.get(1).getX());
+        assertTrue(glyphs.get(1).getX() < glyphs.get(2).getX());
+        assertEquals(BEH_BEH_BEH, shaped.getText());
+    }
+
+    @Test
+    public void arabicLigatureIsOneClusterForItsLetters() throws IOException {
+        ShapedText shaped = victim.shape(SALAM, font, true);
+
+        // meem, lam and alef together, seen
+        List<ShapedGlyph> glyphs = shaped.getGlyphs();
+        assertEquals(3, glyphs.size());
+        assertEquals(3, glyphs.get(0).getClusterStart());
+        assertEquals(1, glyphs.get(1).getClusterStart());
+        assertEquals(3, glyphs.get(1).getClusterEnd());
+        assertEquals(0, glyphs.get(2).getClusterStart());
+        // narrower than its 4 letters one after the other
+        assertTrue(shaped.getWidth() < font.getStringWidth(SALAM));
+    }
+
+    @Test
+    public void arabicMarksArePositionedOverTheirLetters() throws IOException {
+        // beh, fatha (above), beh, kasra (below)
+        ShapedText shaped = victim.shape("\u0628\u064E\u0628\u0650", font, true);
+
+        List<ShapedGlyph> glyphs = shaped.getGlyphs();
+        assertEquals(4, glyphs.size());
+        // every character has its glyph, a mark does not make the text wider
+        assertEquals(4, glyphs.stream().map(ShapedGlyph::getClusterStart).distinct().count());
+        assertEquals(victim.shape("\u0628\u0628", font, true).getWidth(), shaped.getWidth(), 1);
+    }
+
+    @Test
+    public void directionIsLeftToRightUnlessAsked() throws IOException {
+        assertFalse(victim.shape(HINDI, font).isRightToLeft());
+        assertFalse(victim.shape(HINDI, font, false).isRightToLeft());
+        assertEquals(glyphIds(victim.shape(HINDI, font)), glyphIds(victim.shape(HINDI, font, false)));
+    }
+
+    @Test
+    public void shapersThatOnlyShapeLeftToRightLeaveArabicUnshaped() {
+        assertTrue(FontUtils.shape(SALAM, font).isRightToLeft());
+
+        TextShapers.set((text, f) -> victim.shape(text, f));
+        assertNull(FontUtils.shape(SALAM, font));
+        assertNotNull(FontUtils.shape(HINDI, font));
+    }
 }

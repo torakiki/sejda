@@ -35,7 +35,6 @@ import org.sejda.sambox.pdmodel.font.shaping.ShapedText;
 import org.sejda.sambox.pdmodel.graphics.color.PDColor;
 import org.sejda.sambox.pdmodel.graphics.color.PDDeviceRGB;
 import org.sejda.sambox.pdmodel.graphics.state.RenderingMode;
-import org.sejda.sambox.util.BidiUtils;
 import org.sejda.sambox.util.Matrix;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,14 +73,16 @@ public class PageTextWriter {
 
         try {
             String label = StringUtils.normalizeWhitespace(rawLabel);
-            label = BidiUtils.visualToLogical(shapeArabicIf(label, font));
-            
-            List<TextWithFont> resolvedStringsToFonts = FontUtils.resolveFonts(label, font, document);
+
             float stringWidth = 0.0f;
-            for (TextWithFont stringAndFont : resolvedStringsToFonts) {
+            for (TextWithFont stringAndFont : FontUtils.resolveFontsInVisualOrder(label, font, document)) {
                 String s = stringAndFont.getText();
                 PDFont f = stringAndFont.getFont();
-                ShapedText shaped = FontUtils.shape(s, f);
+                if (f == null) {
+                    // write() tells which text has no font
+                    continue;
+                }
+                ShapedText shaped = FontUtils.shape(stringAndFont);
                 stringWidth += (nonNull(shaped) ? shaped.getWidth() : f.getStringWidth(s)) * fontSize.floatValue()
                         / 1000f;
             }
@@ -94,31 +95,6 @@ public class PageTextWriter {
         } catch (IOException e) {
             throw new TaskIOException("An error occurred writing the header or footer of the page.", e);
         }
-    }
-
-    /**
-     * Shapes arabic text, also substituting the letters used by Persian, Urdu etc with their presentation forms,
-     * unless that changes which fonts can display the text: fonts are less likely to have these forms than the ones
-     * of the basic arabic letters.
-     */
-    private String shapeArabicIf(String label, PDFont font) {
-        String shaped = org.sejda.core.support.util.StringUtils.shapeArabicIf(label);
-        String basic = org.sejda.core.support.util.StringUtils.shapeArabicIf(label, false);
-        if (shaped.equals(basic)) {
-            return shaped;
-        }
-
-        if (nonNull(font) && FontUtils.canDisplay(basic, font)) {
-            // better isolated letters than part of the word drawn with a different font
-            return FontUtils.canDisplay(shaped, font) ? shaped : basic;
-        }
-
-        // fallback fonts will be used
-        boolean shapedUnsupported = FontUtils.resolveFonts(shaped, font, document).stream()
-                .anyMatch(t -> t.getFont() == null);
-        boolean basicUnsupported = FontUtils.resolveFonts(basic, font, document).stream()
-                .anyMatch(t -> t.getFont() == null);
-        return (shapedUnsupported && !basicUnsupported) ? basic : shaped;
     }
 
     public void write(PDPage page, Point2D position, String rawLabel, PDFont font, Double fontSize, Color color)
@@ -140,9 +116,9 @@ public class PageTextWriter {
             RenderingMode renderingMode, boolean fauxItalic) throws TaskIOException {
 
         String label = StringUtils.normalizeWhitespace(rawLabel);
-        label = shapeArabicIf(label, font);
 
-        List<TextWithFont> resolvedStringsToFonts = FontUtils.resolveFonts(label, font, document);
+        // in the order they are drawn from left to right: arabic and hebrew are written right to left
+        List<TextWithFont> resolvedStringsToFonts = FontUtils.resolveFontsInVisualOrder(label, font, document);
         // not rounded down to whole points: what each fragment lost added up along the line
         double offset = 0;
 
@@ -229,15 +205,18 @@ public class PageTextWriter {
                         contentStream.setTextMatrix(textMatrix);
 
                         LOG.trace("Text position {}", resolvedPosition);
-                        // complex scripts (eg: devanagari) are written as the glyphs their shaping gives
-                        ShapedText shaped = FontUtils.shape(textFragment, resolvedFont);
+                        // complex scripts (eg: devanagari, arabic) are written as the glyphs their shaping gives
+                        ShapedText shaped = stringAndFont.isVisual() ? null : FontUtils.shape(textFragment,
+                                resolvedFont);
                         if (nonNull(shaped)) {
                             contentStream.showShapedText(shaped);
                         } else {
                             contentStream.showText(textFragment);
                         }
 
-                        double textWidth = FontUtils.getSimpleStringWidth(textFragment, resolvedFont, fontSize);
+                        double textWidth = nonNull(shaped) ?
+                                shaped.getWidth() / 1000 * fontSize :
+                                FontUtils.getUnshapedStringWidth(textFragment, resolvedFont, fontSize);
 
                         offset += textWidth;
                     }
@@ -280,6 +259,37 @@ public class PageTextWriter {
         }
 
         return (int) offset;
+    }
+
+    /**
+     * @return how wide the text is when {@link #write(PDPage, Point2D, String, PDFont, Double, PDColor)} writes it:
+     *         each part in the font it is written with, fallback fonts included, shaped where it is shaped. Not
+     *         rounded.
+     * @throws UnsupportedTextException
+     *             if there is no font for a part of the text
+     */
+    public double getTextWidth(String rawLabel, PDFont font, double fontSize) throws TaskIOException {
+        String label = StringUtils.normalizeWhitespace(rawLabel);
+        double width = 0;
+        try {
+            for (TextWithFont part : FontUtils.resolveFontsInVisualOrder(label, font, document)) {
+                PDFont resolvedFont = part.getFont();
+                if (resolvedFont == null) {
+                    throw new UnsupportedTextException(
+                            "Unable to find suitable font for string \"" + StringUtils.asUnicodes(part.getText()) + "\"",
+                            part.getText());
+                }
+                for (String fragment : FontUtils.resolveTextFragments(part.getText(), resolvedFont)) {
+                    ShapedText shaped = part.isVisual() ? null : FontUtils.shape(fragment, resolvedFont);
+                    width += nonNull(shaped) ?
+                            shaped.getWidth() / 1000 * fontSize :
+                            FontUtils.getUnshapedStringWidth(fragment, resolvedFont, fontSize);
+                }
+            }
+        } catch (IOException e) {
+            throw new TaskIOException("An error occurred measuring text.", e);
+        }
+        return width;
     }
 
     private Point2D findPositionInRotatedPage(int rotation, PDRectangle pageSize, Point2D position) {

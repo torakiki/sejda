@@ -43,7 +43,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Shapes text with the text layout of the JDK, which is HarfBuzz: the same engine browsers use, so the glyphs and
  * their positions are those the user saw when typing the text. It covers all the scripts HarfBuzz does, substitutions
- * (GSUB) and positioning (GPOS).
+ * (GSUB) and positioning (GPOS), written left to right (Devanagari etc) or right to left (Arabic etc).
  * <p>
  * The font is handed to the JDK as the bytes of the font program, so the glyph ids it returns are those of the font
  * we embed. It needs the java.desktop module and its native font libraries. When they are missing, or a font cannot
@@ -65,6 +65,11 @@ public class JdkTextShaper implements TextShaper {
 
     @Override
     public ShapedText shape(String text, PDType0Font font) throws IOException {
+        return shape(text, font, false);
+    }
+
+    @Override
+    public ShapedText shape(String text, PDType0Font font, boolean rightToLeft) throws IOException {
         if (unavailable || text.isEmpty() || font.getCmapLookup() == null || font.isVertical()) {
             return null;
         }
@@ -77,7 +82,7 @@ public class JdkTextShaper implements TextShaper {
             if (awtFont == null) {
                 return null;
             }
-            return shape(text, awtFont, ttf.getNumberOfGlyphs());
+            return shape(text, awtFont, ttf.getNumberOfGlyphs(), rightToLeft);
         } catch (LinkageError | InternalError | java.awt.HeadlessException e) {
             // no font libraries in this runtime (eg: a trimmed JDK), or they fail: do not try again
             unavailable = true;
@@ -89,16 +94,20 @@ public class JdkTextShaper implements TextShaper {
         }
     }
 
-    private ShapedText shape(String text, Font font, int numberOfGlyphs) {
+    private ShapedText shape(String text, Font font, int numberOfGlyphs, boolean rightToLeft) {
         char[] chars = text.toCharArray();
-        GlyphVector vector = font.layoutGlyphVector(context, chars, 0, chars.length, Font.LAYOUT_LEFT_TO_RIGHT);
+        GlyphVector vector = font.layoutGlyphVector(context, chars, 0, chars.length,
+                rightToLeft ? Font.LAYOUT_RIGHT_TO_LEFT : Font.LAYOUT_LEFT_TO_RIGHT);
 
         int count = vector.getNumGlyphs();
         List<int[]> clusters = new ArrayList<>();
         List<Integer> glyphIds = new ArrayList<>();
         List<Point2D> positions = new ArrayList<>();
         List<int[]> clusterOfGlyph = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
+        // glyphs come in the order they are drawn, from left to right. For text written right to left that is
+        // from the end of the text: they are gone through backwards, to find the clusters in the order of the text
+        for (int n = 0; n < count; n++) {
+            int i = rightToLeft ? count - 1 - n : n;
             int glyphId = vector.getGlyphCode(i);
             if (glyphId == INVISIBLE_GLYPH || glyphId == DELETED_GLYPH) {
                 continue;
@@ -112,8 +121,8 @@ public class JdkTextShaper implements TextShaper {
             if (charIndex < 0 || charIndex >= chars.length) {
                 return null;
             }
-            // glyphs come in the order they are drawn, clusters in the order of the text. A glyph that belongs
-            // to an earlier part of the text than the previous ones merges them into one cluster
+            // clusters are in the order of the text. A glyph that belongs to an earlier part of the text than the
+            // previous ones merges them into one cluster
             int[] cluster = new int[] { charIndex, 0 };
             while (!clusters.isEmpty() && clusters.get(clusters.size() - 1)[0] >= charIndex) {
                 int[] merged = clusters.remove(clusters.size() - 1);
@@ -145,8 +154,12 @@ public class JdkTextShaper implements TextShaper {
             glyphs.add(new ShapedGlyph(glyphIds.get(i), (float) position.getX(), (float) -position.getY(), cluster[0],
                     cluster[1]));
         }
+        if (rightToLeft) {
+            // back in the order they are drawn
+            Collections.reverse(glyphs);
+        }
         float width = (float) vector.getGlyphPosition(count).getX();
-        return new ShapedText(text, glyphs, width);
+        return new ShapedText(text, glyphs, width, rightToLeft);
     }
 
     private static TrueTypeFont trueTypeFontOf(PDType0Font font) {

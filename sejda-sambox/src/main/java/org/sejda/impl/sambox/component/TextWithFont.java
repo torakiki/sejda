@@ -23,10 +23,29 @@ import org.sejda.sambox.pdmodel.font.PDFont;
 public class TextWithFont {
     private final PDFont font;
     private final String text;
+    private final boolean visual;
 
     public TextWithFont(String text, PDFont font) {
+        this(text, font, false);
+    }
+
+    /**
+     * @param visual
+     *            true for text that is already what is drawn, from left to right: text written right to left whose
+     *            characters were put in the order they are drawn, arabic letters replaced by the forms they take in
+     *            the word. It is written as it is, not shaped again.
+     */
+    public TextWithFont(String text, PDFont font, boolean visual) {
         this.font = font;
         this.text = text;
+        this.visual = visual;
+    }
+
+    /**
+     * @return true if the text is already what is drawn, from left to right, see the constructor
+     */
+    public boolean isVisual() {
+        return visual;
     }
 
     public PDFont getFont() {
