@@ -66,6 +66,9 @@ public final class FontUtils {
 
     private static final Logger LOG = LoggerFactory.getLogger(FontUtils.class);
 
+    private static final Pattern DIRECTION_CONTROLS = Pattern.compile(
+            "[\\u061C\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]");
+
     private FontUtils() {
         // hide
     }
@@ -804,11 +807,11 @@ public final class FontUtils {
      */
     public static List<TextWithFont> resolveFontsInVisualOrder(String label, PDFont font, PDDocument document) {
         if (isNull(label) || !Bidi.requiresBidi(label.toCharArray(), 0, label.length())) {
-            return resolveFonts(label, font, document);
+            return resolveFonts(withoutDirectionControls(label), font, document);
         }
         Bidi bidi = new Bidi(label, Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT);
         if (bidi.isLeftToRight()) {
-            return resolveFonts(label, font, document);
+            return resolveFonts(withoutDirectionControls(label), font, document);
         }
         int count = bidi.getRunCount();
         byte[] levels = new byte[count];
@@ -821,7 +824,7 @@ public final class FontUtils {
 
         List<TextWithFont> result = new ArrayList<>();
         for (int run : runs) {
-            String text = label.substring(bidi.getRunStart(run), bidi.getRunLimit(run));
+            String text = withoutDirectionControls(label.substring(bidi.getRunStart(run), bidi.getRunLimit(run)));
             List<TextWithFont> parts = resolveFonts(text, font, document).stream()
                     .filter(part -> !part.getText().isEmpty()).collect(Collectors.toList());
             if ((bidi.getRunLevel(run) & 1) == 0) {
@@ -847,6 +850,15 @@ public final class FontUtils {
             LOG.trace("Will write '{}' with {}, in this order", each.getText(), each.getFont());
         }
         return result;
+    }
+
+    /**
+     * The characters that only tell the direction of the text around them (eg: the right to left mark an arabic line
+     * that starts with a latin name starts with). They have no place in what is drawn, where the order is already
+     * the visual one: some fonts have a visible glyph for them.
+     */
+    private static String withoutDirectionControls(String text) {
+        return isNull(text) ? null : DIRECTION_CONTROLS.matcher(text).replaceAll("");
     }
 
     /**

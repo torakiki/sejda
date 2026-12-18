@@ -671,6 +671,22 @@ public class FontUtilsTest {
     }
 
     @Test
+    public void directionMarksTellTheOrderAndAreNotDrawn() {
+        PDDocument doc = new PDDocument();
+
+        // the direction of a line is the one of its first letter, unless a mark says otherwise
+        assertThat(textsOf(FontUtils.resolveFontsInVisualOrder("Sejda " + SALAM, HELVETICA, doc)),
+                is(List.of("Sejda ", SALAM)));
+        assertThat(textsOf(FontUtils.resolveFontsInVisualOrder("\u200FSejda " + SALAM, HELVETICA, doc)),
+                is(List.of(SALAM, " ", "Sejda")));
+        assertThat(textsOf(FontUtils.resolveFontsInVisualOrder("\u200E" + SALAM + " Sejda", HELVETICA, doc)),
+                is(List.of(SALAM, " Sejda")));
+
+        // also where they change nothing
+        assertThat(textsOf(FontUtils.resolveFontsInVisualOrder("\u200ESejda", HELVETICA, doc)), is(List.of("Sejda")));
+    }
+
+    @Test
     public void hebrewIsNotShapedItComesInTheOrderItIsDrawn() {
         PDDocument doc = new PDDocument();
         // shalom olam
