@@ -38,7 +38,14 @@ public enum UnicodeType0Font implements FontResource {
 
     @Override
     public InputStream getFontStream() {
-        return this.getClass().getResourceAsStream(resource);
+        // The font files are in another jar (sejda-fonts-data). The class loader is asked and not the class:
+        // on the module path the class looks only inside its own module.
+        InputStream stream = UnicodeType0Font.class.getClassLoader().getResourceAsStream(resource.substring(1));
+        if (stream == null) {
+            throw new IllegalStateException(
+                    "Font " + resource + " not found: is the sejda-fonts-data jar on the class path or module path?");
+        }
+        return stream;
     }
 
     @Override

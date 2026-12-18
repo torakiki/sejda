@@ -36,5 +36,10 @@
 			<artifactId>sejda-model</artifactId>
 			<version>${project.version}</version>
 		</dependency>
+		<dependency>
+			<groupId>org.sejda</groupId>
+			<artifactId>sejda-fonts-data</artifactId>
+			<version>${sejda.fonts.data.version}</version>
+		</dependency>
 	</dependencies>
 </project>

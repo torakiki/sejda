@@ -352,6 +352,8 @@
 		<thumbnailator.version>0.4.21</thumbnailator.version>
 		<image-comparison.version>4.4.0</image-comparison.version>
 		<icu4j.version>78.3</icu4j.version>
+		<!-- the font files of sejda-fonts: released on its own and not a module of this build, see sejda-fonts-data/pom.xml. Fresh checkout: mvn -f sejda-fonts-data/pom.xml install -->
+		<sejda.fonts.data.version>1.0.0</sejda.fonts.data.version>
 		<!-- so that build is not platform dependent via encoding -->
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<timestamp>${maven.build.timestamp}</timestamp>

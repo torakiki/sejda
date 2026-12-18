@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+	<modelVersion>4.0.0</modelVersion>
+	<!--
+		The font files loaded by sejda-fonts, and nothing else.
+
+		This artifact has its own version and is NOT a module of the sejda reactor: the fonts almost never change,
+		and as part of sejda-fonts they were built and uploaded again (jar and sources jar) with every sejda release.
+
+		Released versions are immutable. Adding, removing or changing a font needs a new version here, deployed
+		before the sejda release that uses it, and sejda.fonts.data.version updated in the parent pom.
+
+		Fresh checkout, before building sejda:   mvn -f sejda-fonts-data/pom.xml install
+		Publish to the GitLab registry:          mvn -f sejda-fonts-data/pom.xml -Pprivate-release deploy
+		Publish to Maven Central:                mvn -f sejda-fonts-data/pom.xml -Prelease deploy
+	-->
+	<groupId>org.sejda</groupId>
+	<artifactId>sejda-fonts-data</artifactId>
+	<version>1.0.0</version>
+	<packaging>jar</packaging>
+	<name>sejda fonts data</name>
+	<description>The font files used by sejda-fonts</description>
+	<url>https://www.sejda.org</url>
+
+	<organization>
+		<name>sejda</name>
+		<url>https://www.sejda.org</url>
+	</organization>
+
+	<licenses>
+		<license>
+			<name>SIL Open Font License 1.1</name>
+			<url>https://openfontlicense.org/open-font-license-official-text/</url>
+			<distribution>repo</distribution>
+		</license>
+	</licenses>
+
+	<scm>
+		<connection>scm:git:git@github.com:torakiki/sejda.git</connection>
+		<developerConnection>scm:git:git@github.com:torakiki/sejda.git</developerConnection>
+		<url>scm:git:git@github.com:torakiki/sejda.git</url>
+	</scm>
+
+	<developers>
+		<developer>
+			<id>torakiki</id>
+			<name>Andrea Vacondio</name>
+			<email>andrea.vacondio@gmail.com</email>
+		</developer>
+		<developer>
+			<id>ediweissmann</id>
+			<name>Eduard Weissmann</name>
+			<email>edi.weissmann@gmail.com</email>
+		</developer>
+	</developers>
+
+	<properties>
+		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<!-- same bytes from the same fonts, whenever it is built -->
+		<project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
+	</properties>
+
+	<distributionManagement>
+		<repository>
+			<id>central</id>
+			<url>https://central.sonatype.com/</url>
+		</repository>
+	</distributionManagement>
+
+	<build>
+		<pluginManagement>
+			<plugins>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-jar-plugin</artifactId>
+					<version>3.5.0</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-resources-plugin</artifactId>
+					<version>3.5.0</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-install-plugin</artifactId>
+					<version>3.1.4</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-gpg-plugin</artifactId>
+					<version>3.2.8</version>
+				</plugin>
+			</plugins>
+		</pluginManagement>
+		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-jar-plugin</artifactId>
+				<configuration>
+					<archive>
+						<manifestEntries>
+							<Automatic-Module-Name>org.sejda.fonts.data</Automatic-Module-Name>
+						</manifestEntries>
+					</archive>
+				</configuration>
+			</plugin>
+		</plugins>
+	</build>
+
+	<profiles>
+		<profile>
+			<id>private-release</id>
+			<distributionManagement>
+				<repository>
+					<id>gitlab-sejda</id>
+					<url>https://gitlab.com/api/v4/projects/87737903/packages/maven</url>
+				</repository>
+			</distributionManagement>
+		</profile>
+		<profile>
+			<id>release</id>
+			<build>
+				<plugins>
+					<!-- Maven Central wants a sources and a javadoc jar. There is no code: both hold the licence only -->
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-jar-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>placeholder-sources</id>
+								<phase>package</phase>
+								<goals>
+									<goal>jar</goal>
+								</goals>
+								<configuration>
+									<classifier>sources</classifier>
+									<includes>
+										<include>**/LICENSE_OFL.txt</include>
+									</includes>
+								</configuration>
+							</execution>
+							<execution>
+								<id>placeholder-javadoc</id>
+								<phase>package</phase>
+								<goals>
+									<goal>jar</goal>
+								</goals>
+								<configuration>
+									<classifier>javadoc</classifier>
+									<includes>
+										<include>**/LICENSE_OFL.txt</include>
+									</includes>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-gpg-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>sign-artifacts</id>
+								<phase>verify</phase>
+								<goals>
+									<goal>sign</goal>
+								</goals>
+							</execution>
+						</executions>
+					</plugin>
+					<plugin>
+						<groupId>org.sonatype.central</groupId>
+						<artifactId>central-publishing-maven-plugin</artifactId>
+						<version>0.10.0</version>
+						<extensions>true</extensions>
+						<configuration>
+							<publishingServerId>central</publishingServerId>
+							<autoPublish>true</autoPublish>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
+</project>

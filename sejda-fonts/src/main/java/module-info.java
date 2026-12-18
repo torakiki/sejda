@@ -21,6 +21,8 @@
  */
 module org.sejda.fonts {
     requires transitive org.sejda.model;
+    // the font files (sejda-fonts-data jar)
+    requires org.sejda.fonts.data;
 
     exports org.sejda.fonts;
 
