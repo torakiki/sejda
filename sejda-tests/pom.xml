@@ -27,6 +27,14 @@
 					</archive>
 				</configuration>
 			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-source-plugin</artifactId>
+				<configuration>
+					<!-- the resources of this module are test PDFs and images: with them the sources jar was a second copy of the whole jar -->
+					<excludeResources>true</excludeResources>
+				</configuration>
+			</plugin>
 		</plugins>
 	</build>
 	<dependencies>
