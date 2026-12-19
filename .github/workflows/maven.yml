@@ -22,5 +22,7 @@ jobs:
           cache: 'maven'
       - name: Install the fonts data jar
         run: mvn --batch-mode -f sejda-fonts-data/pom.xml install
+      - name: Install the tests data jar
+        run: mvn --batch-mode -f sejda-tests-data/pom.xml install
       - name: Build with Maven
         run: mvn --batch-mode --update-snapshots verify

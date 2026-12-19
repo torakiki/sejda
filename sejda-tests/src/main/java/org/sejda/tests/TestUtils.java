@@ -401,8 +401,10 @@ public final class TestUtils {
     }
 
     public static PdfStreamSource largeInput() {
-        return PdfStreamSource.newInstanceNoPassword(TestUtils.class.getResourceAsStream("/pdf/large_test.pdf"),
-                "large-test-file.pdf");
+        // the file is in another jar (sejda-tests-data): asked to the class loader, on the module path the class
+        // looks only inside its own module
+        return PdfStreamSource.newInstanceNoPassword(
+                TestUtils.class.getClassLoader().getResourceAsStream("pdf/large_test.pdf"), "large-test-file.pdf");
     }
 
     public static PdfStreamSource largeOutlineInput() {

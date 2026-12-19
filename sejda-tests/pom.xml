@@ -40,6 +40,11 @@
 	<dependencies>
 		<dependency>
 			<groupId>org.sejda</groupId>
+			<artifactId>sejda-tests-data</artifactId>
+			<version>${sejda.tests.data.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.sejda</groupId>
 			<artifactId>sejda-model</artifactId>
 			<version>${project.version}</version>
 		</dependency>
