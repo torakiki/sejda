@@ -354,8 +354,8 @@
 		<icu4j.version>78.3</icu4j.version>
 		<!-- the font files of sejda-fonts: released on its own and not a module of this build, see sejda-fonts-data/pom.xml. Fresh checkout: mvn -f sejda-fonts-data/pom.xml install -->
 		<sejda.fonts.data.version>1.0.0</sejda.fonts.data.version>
-		<!-- the big test files of sejda-tests: released on its own and not a module of this build, see sejda-tests-data/pom.xml. Fresh checkout: mvn -f sejda-tests-data/pom.xml install -->
-		<sejda.tests.data.version>1.0.0</sejda.tests.data.version>
+		<!-- the settled test files of sejda-tests: released on its own and not a module of this build, see sejda-tests-data/pom.xml. Fresh checkout: mvn -f sejda-tests-data/pom.xml install -->
+		<sejda.tests.data.version>1.1.0</sejda.tests.data.version>
 		<!-- so that build is not platform dependent via encoding -->
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<timestamp>${maven.build.timestamp}</timestamp>

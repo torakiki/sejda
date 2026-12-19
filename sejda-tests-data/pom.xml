@@ -2,13 +2,14 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
 	<modelVersion>4.0.0</modelVersion>
 	<!--
-		The big test files of sejda-tests that do not change: large PDFs and images, about 20 MB.
+		The settled test files of sejda-tests: the PDFs and images that tests read as input, about 25 MB.
 
 		This artifact has its own version and is NOT a module of the sejda reactor: as part of sejda-tests these
 		files were built and uploaded again with every sejda release. sejda-tests depends on it, so the files
 		are on the class path of every test that uses sejda-tests, at the same paths as before.
 
-		New test files go to sejda-tests as before. Move a file here only when it is big and settled.
+		New test files go to sejda-tests as before, and so do files that a visual comparison asserts against:
+		those change when a feature changes. Move files here once in a while, when sejda-tests has grown.
 		Released versions are immutable. Adding, removing or changing a file here needs a new version, deployed
 		before the sejda release that uses it, and sejda.tests.data.version updated in the parent pom.
 
@@ -18,10 +19,10 @@
 	-->
 	<groupId>org.sejda</groupId>
 	<artifactId>sejda-tests-data</artifactId>
-	<version>1.0.0</version>
+	<version>1.1.0</version>
 	<packaging>jar</packaging>
 	<name>sejda tests data</name>
-	<description>The big test files used by sejda-tests</description>
+	<description>The settled test files used by sejda-tests</description>
 	<url>https://www.sejda.org</url>
 
 	<organization>

@@ -39,6 +39,5 @@ module org.sejda.tests {
     exports org.sejda.tests;
     exports org.sejda.tests.tasks;
     opens pdf;
-    opens pdf.forms;
     opens image;
 }

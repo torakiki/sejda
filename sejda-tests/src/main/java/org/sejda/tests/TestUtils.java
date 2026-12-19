@@ -386,46 +386,44 @@ public final class TestUtils {
     }
 
     public static PdfStreamSource shortInput() {
-        return PdfStreamSource.newInstanceNoPassword(TestUtils.class.getResourceAsStream("/pdf/short-test-file.pdf"),
+        return PdfStreamSource.newInstanceNoPassword(TestUtils.class.getClassLoader().getResourceAsStream("pdf/short-test-file.pdf"),
                 "short-test-file.pdf");
     }
 
     public static PdfStreamSource regularInput() {
-        return PdfStreamSource.newInstanceNoPassword(TestUtils.class.getResourceAsStream("/pdf/test-pdf.pdf"),
+        return PdfStreamSource.newInstanceNoPassword(TestUtils.class.getClassLoader().getResourceAsStream("pdf/test-pdf.pdf"),
                 "test-file.pdf");
     }
 
     public static PdfStreamSource mediumInput() {
-        return PdfStreamSource.newInstanceNoPassword(TestUtils.class.getResourceAsStream("/pdf/medium_test.pdf"),
+        return PdfStreamSource.newInstanceNoPassword(TestUtils.class.getClassLoader().getResourceAsStream("pdf/medium_test.pdf"),
                 "medium-test-file.pdf");
     }
 
     public static PdfStreamSource largeInput() {
-        // the file is in another jar (sejda-tests-data): asked to the class loader, on the module path the class
-        // looks only inside its own module
         return PdfStreamSource.newInstanceNoPassword(
                 TestUtils.class.getClassLoader().getResourceAsStream("pdf/large_test.pdf"), "large-test-file.pdf");
     }
 
     public static PdfStreamSource largeOutlineInput() {
-        return PdfStreamSource.newInstanceNoPassword(TestUtils.class.getResourceAsStream("/pdf/large_outline.pdf"),
+        return PdfStreamSource.newInstanceNoPassword(TestUtils.class.getClassLoader().getResourceAsStream("pdf/large_outline.pdf"),
                 "large-outline-test-file.pdf");
     }
 
     public static PdfStreamSource encryptedInput() {
         return PdfStreamSource.newInstanceWithPassword(
-                TestUtils.class.getResourceAsStream("/pdf/encrypted_AES128_user_pwd.pdf"), "encrypted-test-file.pdf",
+                TestUtils.class.getClassLoader().getResourceAsStream("pdf/encrypted_AES128_user_pwd.pdf"), "encrypted-test-file.pdf",
                 "test");
     }
 
     public static PdfStreamSource formInput() {
         return PdfStreamSource.newInstanceNoPassword(
-                TestUtils.class.getResourceAsStream("/pdf/forms/two_pages_form.pdf"), "test-form.pdf");
+                TestUtils.class.getClassLoader().getResourceAsStream("pdf/forms/two_pages_form.pdf"), "test-form.pdf");
     }
 
     public static PdfStreamSource stronglyEncryptedInput() {
         return PdfStreamSource.newInstanceWithPassword(
-                TestUtils.class.getResourceAsStream("/pdf/encrypted_AES256_user_pwd.pdf"),
+                TestUtils.class.getClassLoader().getResourceAsStream("pdf/encrypted_AES256_user_pwd.pdf"),
                 "strongly-encrypted-test-file.pdf", "test");
     }
 
