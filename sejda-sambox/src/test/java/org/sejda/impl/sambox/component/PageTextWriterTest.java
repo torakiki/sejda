@@ -25,6 +25,7 @@ import org.sejda.model.pdf.StandardType1Font;
 import org.sejda.sambox.cos.COSName;
 import org.sejda.sambox.pdmodel.PDDocument;
 import org.sejda.sambox.pdmodel.PDPage;
+import org.sejda.sambox.pdmodel.common.PDRectangle;
 import org.sejda.sambox.pdmodel.font.PDFont;
 import org.sejda.sambox.pdmodel.graphics.state.RenderingMode;
 
@@ -329,5 +330,92 @@ public class PageTextWriterTest {
         assertTrue(width > 100 && width < 200, "width: " + width);
         double pageWidth = page.getCropBox().getWidth();
         assertEquals((pageWidth - width) / 2, textMatrixXs(page).get(0), 0.01);
+    }
+
+    // "abc" in Helvetica 10 (16.12 wide), 30pt from the left edge and 40pt from the bottom edge of the page as it is
+    // displayed: rotated by /Rotate, and only the part inside the /CropBox. Expected: where the text matrix puts it, in
+    // the coordinates of the unrotated page
+    private void assertWrittenAt(PDRectangle mediaBox, PDRectangle cropBox, int rotation, double x, double y)
+            throws TaskException, IOException {
+        PDDocument doc = new PDDocument();
+        PDPage page = pageOf(doc, mediaBox, cropBox, rotation);
+        new PageTextWriter(doc).write(page, new Point(30, 40), "abc", helvetica, 10d,
+                PageTextWriter.toPDColor(Color.RED), RenderingMode.FILL, false);
+        assertTextMatrixAt(page, x, y);
+    }
+
+    private static PDPage pageOf(PDDocument doc, PDRectangle mediaBox, PDRectangle cropBox, int rotation) {
+        PDPage page = new PDPage(mediaBox);
+        if (cropBox != null) {
+            page.setCropBox(cropBox);
+        }
+        page.setRotation(rotation);
+        doc.addPage(page);
+        return page;
+    }
+
+    private static void assertTextMatrixAt(PDPage page, double x, double y) throws IOException {
+        Matcher matcher = Pattern.compile("(\\S+) (\\S+) (\\S+) (\\S+) (\\S+) (\\S+) Tm").matcher(contentOf(page));
+        assertTrue(matcher.find());
+        String where = "rotation " + page.getRotation() + ", media box " + page.getMediaBox() + ", crop box "
+                + page.getCropBox();
+        assertEquals(x, Double.parseDouble(matcher.group(5)), 0.001, "x, " + where);
+        assertEquals(y, Double.parseDouble(matcher.group(6)), 0.001, "y, " + where);
+    }
+
+    @Test
+    public void positionIsOnThePageAsDisplayed() throws TaskException, IOException {
+        PDRectangle mediaBox = new PDRectangle(0, 0, 595, 842);
+        // [30 20 500 700]
+        PDRectangle cropBox = new PDRectangle(30, 20, 470, 680);
+
+        assertWrittenAt(mediaBox, null, 0, 30, 40);
+        // the bottom edge as displayed is the right edge of the page (595 - 40), the left edge its bottom edge
+        assertWrittenAt(mediaBox, null, 90, 555, 30);
+        assertWrittenAt(mediaBox, null, 180, 595 - 30, 842 - 40);
+        assertWrittenAt(mediaBox, null, 270, 40, 842 - 30);
+
+        assertWrittenAt(mediaBox, cropBox, 0, 30 + 30, 20 + 40);
+        assertWrittenAt(mediaBox, cropBox, 90, 500 - 40, 20 + 30);
+        assertWrittenAt(mediaBox, cropBox, 180, 500 - 30, 700 - 40);
+        assertWrittenAt(mediaBox, cropBox, 270, 30 + 40, 700 - 30);
+    }
+
+    @Test
+    public void positionOnRotatedPagesWhoseMediaBoxDoesNotStartAtZero() throws TaskException, IOException {
+        // [-20 -50 575 792]
+        PDRectangle mediaBox = new PDRectangle(-20, -50, 595, 842);
+        // [10 -30 500 700]
+        PDRectangle cropBox = new PDRectangle(10, -30, 490, 730);
+
+        assertWrittenAt(mediaBox, null, 0, -20 + 30, -50 + 40);
+        assertWrittenAt(mediaBox, null, 90, 575 - 40, -50 + 30);
+        assertWrittenAt(mediaBox, null, 180, 575 - 30, 792 - 40);
+        assertWrittenAt(mediaBox, null, 270, -20 + 40, 792 - 30);
+
+        assertWrittenAt(mediaBox, cropBox, 0, 10 + 30, -30 + 40);
+        assertWrittenAt(mediaBox, cropBox, 90, 500 - 40, -30 + 30);
+        assertWrittenAt(mediaBox, cropBox, 180, 500 - 30, 700 - 40);
+        assertWrittenAt(mediaBox, cropBox, 270, 10 + 40, 700 - 30);
+    }
+
+    @Test
+    public void alignedTextOnRotatedPagesWhoseMediaBoxDoesNotStartAtZero() throws TaskException, IOException {
+        PDRectangle mediaBox = new PDRectangle(-20, -50, 595, 842);
+        PDRectangle cropBox = new PDRectangle(10, -30, 490, 730);
+        PDDocument doc = new PDDocument();
+
+        // a footer on the left: 20pt from the left and from the bottom edge of the page as displayed
+        PDPage page = pageOf(doc, mediaBox, null, 90);
+        new PageTextWriter(doc).write(page, org.sejda.model.HorizontalAlign.LEFT, org.sejda.model.VerticalAlign.BOTTOM,
+                "abc", helvetica, 10d, Color.BLACK);
+        assertTextMatrixAt(page, 575 - 20, -50 + 20);
+
+        // a header on the right: the page is 730 x 490 as displayed, the text ends 20pt from its right edge and its
+        // baseline is 20pt and half the font size under its top edge
+        page = pageOf(doc, mediaBox, cropBox, 270);
+        new PageTextWriter(doc).write(page, org.sejda.model.HorizontalAlign.RIGHT, org.sejda.model.VerticalAlign.TOP,
+                "abc", helvetica, 10d, Color.BLACK);
+        assertTextMatrixAt(page, 10 + (490 - 20 - 5), 700 - (730 - 20 - 16.12));
     }
 }

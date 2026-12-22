@@ -122,8 +122,6 @@ public class PageTextWriter {
         // not rounded down to whole points: what each fragment lost added up along the line
         double offset = 0;
 
-        PDRectangle pageSize = page.getMediaBox().rotate(page.getRotation());
-
         // cropped docs have an offset between crop and media box that needs to be taken into account
         PDRectangle mediaSize = page.getMediaBox();
         PDRectangle cropSize = page.getCropBox();
@@ -175,7 +173,7 @@ public class PageTextWriter {
                         Matrix textMatrix;
                         if (page.getRotation() > 0) {
                             LOG.trace("Unrotated position {}", resolvedPosition);
-                            Point2D rotatedPosition = findPositionInRotatedPage(page.getRotation(), pageSize,
+                            Point2D rotatedPosition = findPositionInRotatedPage(page.getRotation(), mediaSize,
                                     resolvedPosition);
 
                             LOG.trace("Will write string '{}' using font {} at position {}", textFragment,
@@ -292,18 +290,28 @@ public class PageTextWriter {
         return width;
     }
 
-    private Point2D findPositionInRotatedPage(int rotation, PDRectangle pageSize, Point2D position) {
+    /**
+     * @param position
+     *            on the page as displayed, with the crop offsets of write applied: where the rotation makes a
+     *            coordinate run against an axis of the unrotated page, it is the distance from the right or the top
+     *            edge of the media box
+     * @return the position in the coordinates of the unrotated page. Those distances are taken from where the right
+     *         and top edges of the media box are, not from its width and height: a media box does not have to start at
+     *         0,0, and the text was then written that far from its place (eg: 20pt to the right and 50pt up with
+     *         /MediaBox [-20 -50 575 792])
+     */
+    private Point2D findPositionInRotatedPage(int rotation, PDRectangle mediaBox, Point2D position) {
         LOG.debug("Found rotation {}", rotation);
         // flip
         AffineTransform transform = AffineTransform.getScaleInstance(1, -1);
         if (rotation == 90) {
-            transform.translate(pageSize.getHeight(), 0);
+            transform.translate(mediaBox.getUpperRightX(), 0);
         }
         if (rotation == 180) {
-            transform.translate(pageSize.getWidth(), -pageSize.getHeight());
+            transform.translate(mediaBox.getUpperRightX(), -mediaBox.getUpperRightY());
         }
         if (rotation == 270) {
-            transform.translate(0, -pageSize.getWidth());
+            transform.translate(0, -mediaBox.getUpperRightY());
         }
         transform.rotate(Math.toRadians(-rotation));
         // flip
