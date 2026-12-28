@@ -364,6 +364,34 @@ public class PageTextWriterTest {
     }
 
     @Test
+    public void strokedTextIsWrittenWithItsStrokeWidthAndColor() throws TaskException, IOException {
+        PDDocument doc = new PDDocument();
+        PDPage page = new PDPage();
+        doc.addPage(page);
+        new PageTextWriter(doc).write(page, new Point(10, 10), "abc", helvetica, 10d,
+                PageTextWriter.toPDColor(Color.RED), RenderingMode.FILL_STROKE, false,
+                PageTextWriter.toPDColor(Color.BLUE), 0.25f);
+
+        String content = contentOf(page);
+        // the line width and the stroke color, in a graphics state of their own, before the text begins
+        assertTrue(Pattern.compile("q\\s+0\\.25 w\\s+(/DeviceRGB CS\\s+0 0 1 SC|0 0 1 RG)\\s+BT\\s+2 Tr").matcher(content).find(),
+                content);
+        assertTrue(Pattern.compile("ET\\s+Q\\s*$").matcher(content).find(), content);
+    }
+
+    @Test
+    public void textWithoutAStrokeColorSetsNoStroke() throws TaskException, IOException {
+        PDDocument doc = new PDDocument();
+        PDPage page = new PDPage();
+        doc.addPage(page);
+        new PageTextWriter(doc).write(page, new Point(10, 10), "abc", helvetica, 10d,
+                PageTextWriter.toPDColor(Color.RED), RenderingMode.FILL, false);
+
+        String content = contentOf(page);
+        assertFalse(Pattern.compile("\\b(w|RG|SC|CS|q)\\s").matcher(content).find(), content);
+    }
+
+    @Test
     public void positionIsOnThePageAsDisplayed() throws TaskException, IOException {
         PDRectangle mediaBox = new PDRectangle(0, 0, 595, 842);
         // [30 20 500 700]

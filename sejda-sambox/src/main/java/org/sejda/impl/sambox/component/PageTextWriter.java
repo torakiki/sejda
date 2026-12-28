@@ -114,6 +114,20 @@ public class PageTextWriter {
 
     public void write(PDPage page, Point2D position, String rawLabel, PDFont font, Double fontSize, PDColor color,
             RenderingMode renderingMode, boolean fauxItalic) throws TaskIOException {
+        write(page, position, rawLabel, font, fontSize, color, renderingMode, fauxItalic, null, 0);
+    }
+
+    /**
+     * @param strokeColor
+     *            the color the outlines of the glyphs are drawn with, for the rendering modes that stroke (eg:
+     *            FILL_STROKE, which is how text is made to look bold without a bold font). When null no stroke is
+     *            set: such a mode strokes with what the page starts with, a black line of 1pt
+     * @param strokeWidth
+     *            how wide those outlines are drawn, in points. Used when there is a strokeColor
+     */
+    public void write(PDPage page, Point2D position, String rawLabel, PDFont font, Double fontSize, PDColor color,
+            RenderingMode renderingMode, boolean fauxItalic, PDColor strokeColor, float strokeWidth)
+            throws TaskIOException {
 
         String label = StringUtils.normalizeWhitespace(rawLabel);
 
@@ -148,6 +162,14 @@ public class PageTextWriter {
 
         try (PDPageContentStream contentStream = new PDPageContentStream(document, page, AppendMode.APPEND, true,
                 true)) {
+            boolean stroke = nonNull(strokeColor);
+            if (stroke) {
+                // in a graphics state of its own: what is added to the page after this text is not drawn with them.
+                // Before the text begins: a line width cannot be set inside a text object
+                contentStream.saveGraphicsState();
+                contentStream.setLineWidth(strokeWidth);
+                contentStream.setStrokingColor(strokeColor);
+            }
             contentStream.beginText();
             contentStream.setTextRenderingMode(renderingMode);
             contentStream.setNonStrokingColor(color);
@@ -225,6 +247,9 @@ public class PageTextWriter {
 
             contentStream.setTextRenderingMode(RenderingMode.FILL);
             contentStream.endText();
+            if (stroke) {
+                contentStream.restoreGraphicsState();
+            }
 
         } catch (IOException e) {
             throw new TaskIOException("An error occurred writing the header or footer of the page.", e);
