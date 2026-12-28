@@ -501,8 +501,10 @@ public final class FontUtils {
                             resolvedLabel);
                 }
 
-                // text that is shaped is not split into words: resolveFonts() returns it a word at a time
-                boolean shaped = nonNull(shape(resolvedLabel, resolvedFont));
+                // text that is shaped is not split into words: resolveFonts() returns it a word at a time. Not the
+                // text that is only shaped when its font can be (thai), which comes with its spaces
+                boolean shaped = ComplexScripts.requiresShaping(resolvedLabel) && nonNull(
+                        shape(resolvedLabel, resolvedFont));
                 String[] words = shaped ? new String[] { resolvedLabel } : visualToLogical(resolvedLabel).split("(?<=\\b)");
                 for (String word : words) {
                     double textWidth = getSimpleStringWidth(word, resolvedFont, fontSize);
@@ -622,7 +624,7 @@ public final class FontUtils {
      * one glyph after the other (conjuncts, vowel signs drawn before their consonant, marks that are positioned), or
      * Arabic, whose letters change with their neighbours and are written right to left. The direction is the one of
      * its first letter, see {@link #resolveFontsInVisualOrder(String, PDFont, PDDocument)} for text that mixes
-     * directions.
+     * directions. Thai and lao are shaped too, with the fonts that can be.
      *
      * @return the glyphs to write with PDPageContentStream.showShapedText(), null if the text does not need shaping
      * or it cannot be shaped with this font. The text is then written as before, with showText(). A
@@ -638,7 +640,7 @@ public final class FontUtils {
                 throw new UncheckedIOException("Font " + font.getName() + " failed to shape its text", e);
             }
         }
-        if (isNull(text) || !ComplexScripts.requiresShaping(text) || !canShape(font)) {
+        if (isNull(text) || !(ComplexScripts.requiresShaping(text) || isShapedWhenPossible(text)) || !canShape(font)) {
             return null;
         }
         try {
@@ -647,6 +649,23 @@ public final class FontUtils {
             LOG.warn("Text shaping failed, text is written unshaped", e);
             return null;
         }
+    }
+
+    /**
+     * Thai and lao: text that can be written one glyph per character, as it is with the fonts of a document, and that
+     * is shaped when its font can be. The tables of the font pick the glyph of a mark and its place by the letter it
+     * is on and the marks under it. Unshaped, a mark is the same glyph in the same place on every letter: a tone mark
+     * above a vowel is drawn on the vowel, or the one on a letter without a vowel too high, depending on the font.
+     * <p>
+     * Unlike the scripts of {@link ComplexScripts}, a word of these does not have to be in one font that can be
+     * shaped: it stays in the font of the document when that has its characters, see
+     * {@link #resolveFonts(String, PDFont, PDDocument)}.
+     */
+    private static boolean isShapedWhenPossible(String text) {
+        return text.codePoints().anyMatch(codePoint -> {
+            Character.UnicodeScript script = Character.UnicodeScript.of(codePoint);
+            return script == Character.UnicodeScript.THAI || script == Character.UnicodeScript.LAO;
+        });
     }
 
     /**

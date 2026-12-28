@@ -459,6 +459,42 @@ public class FontUtilsTest {
     }
 
     @Test
+    public void thaiIsShapedWithAFontThatCanBeShaped() throws IOException {
+        // the letter tho thahan with the tone mark mai ek, and with the vowel sara ii under that mark
+        String letter = "\u0E17", vowel = "\u0E35", tone = "\u0E48";
+        PDFont font = FontUtils.findFontFor(new PDDocument(), letter + vowel + tone);
+        assertTrue(FontUtils.canShape(font));
+        // not one of the scripts that have to be shaped: its text can stay in a font of the document
+        assertFalse(ComplexScripts.requiresShaping(letter + vowel + tone));
+
+        ShapedText onLetter = FontUtils.shape(letter + tone, font);
+        ShapedText onVowel = FontUtils.shape(letter + vowel + tone, font);
+        assertEquals(2, onLetter.getGlyphs().size());
+        assertEquals(3, onVowel.getGlyphs().size());
+        ShapedGlyph low = onLetter.getGlyphs().get(1), high = onVowel.getGlyphs().get(2);
+        // the mark is not drawn on the vowel: the font has another glyph for it there, or puts it higher
+        assertTrue(high.getGlyphId() != low.getGlyphId() || high.getY() > low.getY() + 50);
+        // marks move nothing: the text is as wide as the letter
+        assertEquals(font.getStringWidth(letter), onVowel.getWidth(), 1);
+        // text that is not thai is written as before
+        assertNull(FontUtils.shape("abc", font));
+        // a font of a document cannot be shaped: thai is written with it one glyph per character
+        assertNull(FontUtils.shape(letter + vowel + tone, HELVETICA));
+    }
+
+    @Test
+    public void thaiIsWrappedAtItsSpacesAsBefore() throws TaskIOException, IOException {
+        // "at", "time", "pier": words with marks, in a font that is shaped
+        String text = "\u0E17\u0E35\u0E48 \u0E17\u0E35 \u0E17\u0E48\u0E32";
+        PDDocument doc = new PDDocument();
+        PDFont font = FontUtils.findFontFor(doc, text);
+        double twoWords = FontUtils.getSimpleStringWidth("\u0E17\u0E35\u0E48 \u0E17\u0E35", font, 10);
+        // a line of text that is shaped is one word to wrapLines: this one still breaks at a space
+        assertEquals(Arrays.asList("\u0E17\u0E35\u0E48 \u0E17\u0E35", "\u0E17\u0E48\u0E32"),
+                FontUtils.wrapLines(text, font, 10, twoWords + 1, doc));
+    }
+
+    @Test
     public void fontsThatShapeTheirOwnTextAreAskedForAnyText() throws IOException {
         ShapedText shaped = new ShapedText("ab", List.of(new ShapedGlyph(1, 0, 0, 0, 1), new ShapedGlyph(2, 500, 0, 1, 2)),
                 1000);
