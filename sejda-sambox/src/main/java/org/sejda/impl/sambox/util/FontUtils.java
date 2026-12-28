@@ -23,6 +23,7 @@ import org.apache.fontbox.ttf.TrueTypeFont;
 import org.sejda.commons.util.IOUtils;
 import org.sejda.impl.sambox.component.TextWithFont;
 import org.sejda.impl.sambox.component.font.FallbackFontsProvider;
+import org.sejda.impl.sambox.component.shaping.SelfShapingFont;
 import org.sejda.impl.sambox.component.shaping.TextShapers;
 import org.sejda.model.exception.TaskIOException;
 import org.sejda.model.exception.UnsupportedTextException;
@@ -45,6 +46,7 @@ import java.awt.geom.GeneralPath;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.text.Bidi;
 import java.util.*;
 import java.util.regex.Pattern;
@@ -585,11 +587,25 @@ public final class FontUtils {
         // sometimes the string width is reported incorrectly, too small. when writing ' ' (space) it leads to missing spaces.
         // use the largest value between font average width and text string width
         // TODO: replace zero with heuristic based "small value"
-        if (textWidth == 0) {
+        // Not for marks that are drawn on the letter before them (eg: thai vowels and tone marks) and characters that
+        // draw nothing: no width is their width. A mark that is a fragment of its own (see resolveTextFragments)
+        // was written apart from its letter, and moved the rest of the line by the width of a letter
+        if (textWidth == 0 && !hasNoWidthOfItsOwn(text)) {
             textWidth = font.getAverageFontWidth() / 1000 * fontSize;
         }
 
         return textWidth;
+    }
+
+    /**
+     * @return true if the text is made of marks drawn on another character and of characters that draw nothing (eg: a
+     * zero width joiner)
+     */
+    private static boolean hasNoWidthOfItsOwn(String text) {
+        return !text.isEmpty() && text.codePoints().allMatch(codePoint -> {
+            int type = Character.getType(codePoint);
+            return type == Character.NON_SPACING_MARK || type == Character.ENCLOSING_MARK || type == Character.FORMAT;
+        });
     }
 
     /**
@@ -609,9 +625,19 @@ public final class FontUtils {
      * directions.
      *
      * @return the glyphs to write with PDPageContentStream.showShapedText(), null if the text does not need shaping
-     * or it cannot be shaped with this font. The text is then written as before, with showText().
+     * or it cannot be shaped with this font. The text is then written as before, with showText(). A
+     * {@link SelfShapingFont} says itself what its text is written with, whatever the script.
      */
     public static ShapedText shape(String text, PDFont font) {
+        if (font instanceof SelfShapingFont selfShaping) {
+            // It knows its glyphs better than a shaper does: the only one asked, for any text. A failure is not
+            // turned into text written unshaped: the font said it can, the caller has to hear that it could not
+            try {
+                return isNull(text) ? null : selfShaping.shape(text);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Font " + font.getName() + " failed to shape its text", e);
+            }
+        }
         if (isNull(text) || !ComplexScripts.requiresShaping(text) || !canShape(font)) {
             return null;
         }

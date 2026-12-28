@@ -25,6 +25,7 @@ import org.sejda.impl.sambox.component.PDDocumentHandler;
 import org.sejda.impl.sambox.component.PageTextWriter;
 import org.sejda.impl.sambox.component.PdfTextExtractorByArea;
 import org.sejda.impl.sambox.component.TextWithFont;
+import org.sejda.impl.sambox.component.shaping.SelfShapingFont;
 import org.sejda.io.SeekableSources;
 import org.sejda.model.HorizontalAlign;
 import org.sejda.model.VerticalAlign;
@@ -46,6 +47,8 @@ import org.sejda.sambox.pdmodel.font.PDFont;
 import org.sejda.sambox.pdmodel.font.PDType0Font;
 import org.sejda.sambox.pdmodel.font.PDType1Font;
 import org.sejda.sambox.pdmodel.font.shaping.ComplexScripts;
+import org.sejda.sambox.pdmodel.font.shaping.ShapedGlyph;
+import org.sejda.sambox.pdmodel.font.shaping.ShapedText;
 import org.sejda.sambox.pdmodel.graphics.form.PDFormXObject;
 
 import java.awt.Color;
@@ -53,6 +56,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.List;
 
@@ -434,6 +438,63 @@ public class FontUtilsTest {
         assertThat(result, is(Arrays.asList("F", "RIDA")));
 
         FontUtils.assertEncodeDecodeSame(font, "FRIDA");
+    }
+
+    // shapes the text it is given, fails on "broken" and has nothing to say about any other text
+    private static class SelfShapingHelvetica extends PDType1Font implements SelfShapingFont {
+        private final ShapedText shaped;
+
+        SelfShapingHelvetica(ShapedText shaped) throws IOException {
+            super(PDType1Font.HELVETICA().getCOSObject());
+            this.shaped = shaped;
+        }
+
+        @Override
+        public ShapedText shape(String text) throws IOException {
+            if ("broken".equals(text)) {
+                throw new IOException("cannot be shaped");
+            }
+            return shaped.getText().equals(text) ? shaped : null;
+        }
+    }
+
+    @Test
+    public void fontsThatShapeTheirOwnTextAreAskedForAnyText() throws IOException {
+        ShapedText shaped = new ShapedText("ab", List.of(new ShapedGlyph(1, 0, 0, 0, 1), new ShapedGlyph(2, 500, 0, 1, 2)),
+                1000);
+        PDFont font = new SelfShapingHelvetica(shaped);
+
+        // latin text, which no shaper is asked about
+        assertSame(shaped, FontUtils.shape("ab", font));
+        // text the font has nothing to say about is written as any other text
+        assertNull(FontUtils.shape("cd", font));
+        assertNull(FontUtils.shape(null, font));
+        // text it fails on is not: the failure reaches the caller
+        assertThrows(UncheckedIOException.class, () -> FontUtils.shape("broken", font));
+        // devanagari: the font is the only one asked, not the shaper
+        assertTrue(ComplexScripts.requiresShaping(HINDI));
+        assertNull(FontUtils.shape(HINDI, font));
+    }
+
+    @Test
+    public void marksDrawnOnALetterHaveNoWidthOfTheirOwn() throws IOException {
+        // thai: the letter tho thahan, the vowel sara ii above it and the tone mark mai ek above the vowel
+        String letter = "\u0E17", vowel = "\u0E35", tone = "\u0E48";
+        PDFont font = FontUtils.findFontFor(new PDDocument(), letter + vowel + tone);
+        assertNotNull(font);
+        // the font draws the marks on the letter before them: they move nothing
+        assertEquals(0, font.getStringWidth(vowel), 0);
+        assertEquals(0, font.getStringWidth(tone), 0);
+        assertTrue(font.getStringWidth(letter) > 0);
+
+        // which is their width, also when a mark is measured by itself. It got the width of an average letter, as a
+        // letter whose width is missing: written as a fragment of its own, it stood apart from its letter and moved
+        // the rest of the line
+        assertEquals(0, FontUtils.getUnshapedStringWidth(vowel, font, 10), 0);
+        assertEquals(0, FontUtils.getUnshapedStringWidth(tone, font, 10), 0);
+        assertEquals(0, FontUtils.getUnshapedStringWidth(vowel + tone, font, 10), 0);
+        assertEquals(font.getStringWidth(letter) / 100, FontUtils.getUnshapedStringWidth(letter + vowel + tone, font, 10),
+                0.001);
     }
 
     @Test
